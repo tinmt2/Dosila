@@ -70,7 +70,7 @@ export default function TikTokLiveView({ user, showToast }) {
   const [depositsMap, setDepositsMap] = useState(() => loadLocalDeposits());
   const [comments, setComments] = useState([]);
 
-  const [filter, setFilter] = useState("all"); // all | unpaid | paid | customers
+  const [filter, setFilter] = useState("all"); // all | pending | paid
   const [search, setSearch] = useState("");
 
   // Note modal state
@@ -339,40 +339,25 @@ export default function TikTokLiveView({ user, showToast }) {
   }
 
   const counts = useMemo(() => {
-    let none = 0;
-    let pending = 0;
-    let paid = 0;
-    comments.forEach((c) => {
-      const st = getDepositStatus(depositsMap[c.uniqueId]);
-      if (st === "deposited") paid++;
-      else if (st === "pending") pending++;
-      else none++;
-    });
     const allDeps = Object.values(depositsMap);
     const pendingCustomers = allDeps.filter((d) => getDepositStatus(d) === "pending").length;
     const paidCustomers = allDeps.filter((d) => getDepositStatus(d) === "deposited").length;
-    return { all: comments.length, none, pending, paid, pendingCustomers, paidCustomers };
+    return { all: comments.length, pendingCustomers, paidCustomers };
   }, [comments, depositsMap]);
 
   const filteredComments = useMemo(() => {
     const q = search.trim().toLowerCase();
+    if (!q) return comments;
     return comments.filter((c) => {
       const dep = depositsMap[c.uniqueId];
-      const st = getDepositStatus(dep);
-      if (filter === "paid" && st !== "deposited") return false;
-      if (filter === "pending" && st !== "pending") return false;
-      if (filter === "none" && st !== "none") return false;
-      if (q) {
-        const hay = `${c.uniqueId} ${c.nickname} ${c.comment} ${dep?.note || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      const hay = `${c.uniqueId} ${c.nickname} ${c.comment} ${dep?.note || ""}`.toLowerCase();
+      return hay.includes(q);
     });
-  }, [comments, depositsMap, filter, search]);
+  }, [comments, depositsMap, search]);
 
   const customerListByFilter = useMemo(() => {
-    if (filter !== "pending_customers" && filter !== "paid_customers") return [];
-    const targetStatus = filter === "pending_customers" ? "pending" : "deposited";
+    if (filter !== "pending" && filter !== "paid") return [];
+    const targetStatus = filter === "pending" ? "pending" : "deposited";
     const q = search.trim().toLowerCase();
     return Object.values(depositsMap)
       .filter((d) => getDepositStatus(d) === targetStatus)
@@ -496,20 +481,17 @@ export default function TikTokLiveView({ user, showToast }) {
 
       {/* Filters & Search */}
       <div className="mb-3 space-y-2">
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+        <div className="grid grid-cols-3 gap-1.5">
           {[
             { id: "all", label: `Tất cả (${counts.all})`, activeCls: "bg-blue-600 text-white" },
-            { id: "pending", label: `Chờ cọc (${counts.pending})`, activeCls: "bg-amber-500 text-white" },
-            { id: "paid", label: `Đã cọc (${counts.paid})`, activeCls: "bg-emerald-600 text-white" },
-            { id: "none", label: `Đang cmt (${counts.none})`, activeCls: "bg-slate-700 text-white" },
-            { id: "pending_customers", label: `DS Chờ cọc (${counts.pendingCustomers})`, activeCls: "bg-amber-600 text-white" },
-            { id: "paid_customers", label: `DS Đã cọc (${counts.paidCustomers})`, activeCls: "bg-emerald-700 text-white" },
+            { id: "pending", label: `Chờ cọc (${counts.pendingCustomers})`, activeCls: "bg-amber-500 text-white" },
+            { id: "paid", label: `Đã cọc (${counts.paidCustomers})`, activeCls: "bg-emerald-600 text-white" },
           ].map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setFilter(p.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                 filter === p.id
                   ? `${p.activeCls} shadow-xs`
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -541,12 +523,12 @@ export default function TikTokLiveView({ user, showToast }) {
         </div>
       </div>
 
-      {/* Comment Feed or Customer Lists (DS Chờ cọc / DS Đã cọc) */}
-      {filter === "pending_customers" || filter === "paid_customers" ? (
+      {/* Comment Feed or Customer Lists (Chờ cọc / Đã cọc) */}
+      {filter === "pending" || filter === "paid" ? (
         <div className="space-y-2">
           {customerListByFilter.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
-              {filter === "pending_customers" ? (
+              {filter === "pending" ? (
                 <>Chưa có khách nào đang <strong>Chờ cọc</strong>.</>
               ) : (
                 <>Chưa có khách nào được tick <strong>Đã cọc</strong>.</>
