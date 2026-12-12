@@ -473,16 +473,29 @@ export default function TikTokLiveView({ user, showToast }) {
       });
 
       sock.on("new-comment", (msg) => {
-        setComments((prev) => [
-          {
-            id: msg.id || `${Date.now()}-${Math.random()}`,
-            uniqueId: normalizeUsername(msg.uniqueId),
-            nickname: msg.nickname || msg.uniqueId,
-            comment: msg.comment || "",
-            timestamp: msg.timestamp || Date.now(),
-          },
-          ...prev.slice(0, MAX_COMMENTS - 1),
-        ]);
+        const uid = normalizeUsername(msg.uniqueId);
+        const text = String(msg.comment || "").trim();
+        const ts = msg.timestamp || Date.now();
+        setComments((prev) => {
+          // Bỏ qua bình luận bị TikTok gửi trùng trong vòng 5 giây
+          const isDup = prev.some(
+            (c) =>
+              c.uniqueId === uid &&
+              c.comment === text &&
+              Math.abs((c.timestamp || 0) - ts) < 5000
+          );
+          if (isDup) return prev;
+          return [
+            {
+              id: msg.id || `${ts}-${Math.random()}`,
+              uniqueId: uid,
+              nickname: msg.nickname || msg.uniqueId,
+              comment: text,
+              timestamp: ts,
+            },
+            ...prev.slice(0, MAX_COMMENTS - 1),
+          ];
+        });
       });
 
       sock.on("deposit-updated", (dep) => {
