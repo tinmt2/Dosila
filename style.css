@@ -454,32 +454,266 @@ input[type="color"] {
   z-index: 100;
 }
 
+.btn-label-mobile-short {
+  display: none;
+}
+
+.mobile-bottom-bar {
+  display: none;
+}
+
+/* Collapsible panel */
+.panel-collapsible summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+}
+
+.panel-collapsible summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel-collapsible .panel-title {
+  margin-bottom: 0;
+}
+
+.panel-collapsible .chevron {
+  font-size: 14px;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.panel-collapsible:not([open]) .chevron {
+  transform: rotate(-90deg);
+}
+
+.panel-collapsible .panel-body {
+  margin-top: 12px;
+}
+
 @media (max-width: 900px) {
   body {
     height: auto;
-    overflow: auto;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--stage-bg);
   }
+
   .app-shell {
     height: auto;
+    min-height: 100dvh;
   }
+
+  /* Slim single-row mobile header */
   .topbar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 12px 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    gap: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
   }
+
+  .brand {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+    flex-shrink: 0;
+  }
+
+  .brand h1 {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .brand .subtitle {
+    display: none;
+  }
+
+  /* Hide ALL topbar action buttons until a photo is taken/chosen */
   .topbar-actions {
-    width: 100%;
-    flex-wrap: wrap;
+    display: none;
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
   }
+
+  .app-shell.has-image .topbar-actions {
+    display: flex;
+  }
+
+  .desktop-only-action,
+  .btn-label-desktop {
+    display: none !important;
+  }
+
+  .btn-label-mobile-short {
+    display: inline;
+  }
+
+  .topbar-actions .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .topbar-actions .btn-reset-top {
+    padding: 6px 8px;
+    font-size: 15px;
+  }
+
   .workspace {
     grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
   }
-  .stage-wrap {
-    min-height: 55vh;
+
+  /* Empty state: clean full-screen camera-first hero */
+  .app-shell:not(.has-image) .stage-wrap {
+    flex: 1;
+    min-height: calc(100dvh - 56px);
+    padding: 20px 16px;
   }
+
+  .empty-state {
+    width: 100%;
+    max-width: 360px;
+    padding: 28px 20px;
+    border-radius: 20px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+
+  .empty-state h2 {
+    font-size: 19px;
+  }
+
+  .empty-state p {
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+
+  .empty-actions {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .empty-actions .btn-lg {
+    width: 100%;
+    padding: 14px 18px;
+    font-size: 15px;
+    border-radius: 12px;
+  }
+
+  .empty-state .hint {
+    display: none;
+  }
+
+  /* Hide editing sidebar completely until photo is loaded */
+  .app-shell:not(.has-image) .sidebar {
+    display: none;
+  }
+
+  /* Loaded photo stage on mobile */
+  .app-shell.has-image {
+    background: var(--bg);
+  }
+
+  .app-shell.has-image .stage-wrap {
+    min-height: auto;
+    padding: 12px 12px 10px;
+  }
+
+  .app-shell.has-image #editorCanvas {
+    max-height: 54dvh;
+    width: auto;
+    max-width: 100%;
+    border-radius: 10px;
+  }
+
+  .canvas-tip {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+
+  /* Editing controls below photo */
   .sidebar {
     border-left: none;
+    border-top: none;
+    background: var(--bg);
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+    gap: 12px;
+    overflow: visible;
+  }
+
+  .panel {
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus */
+  .field input[type="text"],
+  .field select {
+    font-size: 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+
+  .chip {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  /* Sticky bottom action bar */
+  .app-shell.has-image .mobile-bottom-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+  }
+
+  .mobile-bottom-bar .btn-lg {
+    padding: 12px 14px;
+    font-size: 14px;
+    border-radius: 12px;
+  }
+
+  .mobile-bar-primary {
+    flex: 1.4;
+  }
+
+  .mobile-bar-secondary {
+    flex: 1;
+  }
+
+  .toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    text-align: center;
   }
 }

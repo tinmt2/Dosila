@@ -2,6 +2,8 @@
   const canvas = document.getElementById("editorCanvas");
   const ctx = canvas.getContext("2d");
 
+  const appShell = document.getElementById("appShell");
+  const stylePanel = document.getElementById("stylePanel");
   const imageInput = document.getElementById("imageInput");
   const cameraInput = document.getElementById("cameraInput");
   const dropZone = document.getElementById("dropZone");
@@ -26,6 +28,8 @@
   const copyBtn = document.getElementById("copyBtn");
   const shareBtn = document.getElementById("shareBtn");
   const downloadBtn = document.getElementById("downloadBtn");
+  const mobileShareBtn = document.getElementById("mobileShareBtn");
+  const mobileDownloadBtn = document.getElementById("mobileDownloadBtn");
   const toastEl = document.getElementById("toast");
 
   const supportsFileShare =
@@ -34,6 +38,15 @@
     typeof navigator.canShare === "function";
   if (supportsFileShare) {
     shareBtn.classList.remove("hidden");
+    mobileShareBtn.classList.remove("hidden");
+  } else {
+    mobileDownloadBtn.classList.remove("btn-secondary");
+    mobileDownloadBtn.classList.add("btn-primary");
+  }
+
+  // On mobile, keep advanced style options collapsed by default so Dài/Rộng/Giá are front & center
+  if (stylePanel && window.matchMedia("(max-width: 900px)").matches) {
+    stylePanel.removeAttribute("open");
   }
 
   let loadedImage = null;
@@ -151,14 +164,20 @@
         loadedImage = img;
         updateCanvasLayout();
 
+        appShell.classList.add("has-image");
         emptyState.classList.add("hidden");
         canvasContainer.classList.remove("hidden");
         resetPosBtn.disabled = false;
         copyBtn.disabled = false;
         shareBtn.disabled = false;
         downloadBtn.disabled = false;
+        mobileShareBtn.disabled = false;
+        mobileDownloadBtn.disabled = false;
 
         resetPositions();
+        if (window.matchMedia("(max-width: 900px)").matches) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       };
       img.onerror = () => {
         showToast("Không thể đọc tệp ảnh này. Vui lòng thử ảnh JPG hoặc PNG.");
@@ -661,7 +680,7 @@
   });
 
   // Share / Save to Photos (mobile Web Share API)
-  shareBtn.addEventListener("click", async () => {
+  async function handleShareImage() {
     if (!loadedImage) return;
     const mime = formatSelect.value;
     const ext = mime === "image/png" ? "png" : "jpg";
@@ -682,10 +701,13 @@
         showToast("Không thể chia sẻ ảnh, hãy thử nút Tải ảnh xuống.");
       }
     }
-  });
+  }
+
+  shareBtn.addEventListener("click", handleShareImage);
+  mobileShareBtn.addEventListener("click", handleShareImage);
 
   // Download
-  downloadBtn.addEventListener("click", () => {
+  function handleDownloadImage() {
     if (!loadedImage) return;
     const mime = formatSelect.value;
     const ext = mime === "image/png" ? "png" : "jpg";
@@ -695,7 +717,10 @@
     a.download = `${fileNameBase}-thong-so.${ext}`;
     a.click();
     showToast(`Đã tải xuống ${fileNameBase}-thong-so.${ext}`);
-  });
+  }
+
+  downloadBtn.addEventListener("click", handleDownloadImage);
+  mobileDownloadBtn.addEventListener("click", handleDownloadImage);
 
   // Copy to clipboard
   copyBtn.addEventListener("click", async () => {
