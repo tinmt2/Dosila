@@ -1,7 +1,6 @@
 // Cấu hình kết nối Supabase cho Dosila
-// Bạn có thể điền trực tiếp vào đây (sau đó push GitHub),
-// hoặc nhập trực tiếp trên giao diện Đăng nhập của web.
+// Publishable key là khóa công khai an toàn cho trình duyệt (đã bảo vệ bằng Supabase Auth + RLS).
 window.DOSILA_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://idcxyjdvxwbzzifxacfv.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_kZwo0tHIbE__jQYw9iGgBw_FX6TJvXX",
 };
