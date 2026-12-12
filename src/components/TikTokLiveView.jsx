@@ -168,7 +168,7 @@ export default function TikTokLiveView({ user, showToast }) {
   const [depositsMap, setDepositsMap] = useState(() => loadLocalDeposits());
   const [comments, setComments] = useState([]);
 
-  const [filter, setFilter] = useState("all"); // all | pending | paid | report
+  const [filter, setFilter] = useState("all"); // all | pending | paid
   const [search, setSearch] = useState("");
 
   // Order Detail / Note Modal state
@@ -176,8 +176,8 @@ export default function TikTokLiveView({ user, showToast }) {
   const [manualCode, setManualCode] = useState("");
   const [manualPrice, setManualPrice] = useState("");
 
-  // Quick Bill Calculator state (Tab Báo đơn)
-  const [billCustomer, setBillCustomer] = useState("");
+  // Per-customer Quick Bill Modal state
+  const [billModalUser, setBillModalUser] = useState(null); // { unique_id, nickname }
   const [billFlatQty, setBillFlatQty] = useState("");
   const [billFlatPrice, setBillFlatPrice] = useState(() => loadFlatConfig().priceInput || "59");
   const [billOtherRows, setBillOtherRows] = useState([{ id: 1, qty: "", price: "" }]);
@@ -583,8 +583,7 @@ export default function TikTokLiveView({ user, showToast }) {
     const allDeps = Object.values(depositsMap);
     const pendingCustomers = allDeps.filter((d) => getDepositStatus(d) === "pending").length;
     const paidCustomers = allDeps.filter((d) => getDepositStatus(d) === "deposited").length;
-    const reportCustomers = allDeps.filter((d) => getOrderItems(d).length > 0).length;
-    return { all: comments.length, pendingCustomers, paidCustomers, reportCustomers };
+    return { all: comments.length, pendingCustomers, paidCustomers };
   }, [comments, depositsMap]);
 
   const filteredComments = useMemo(() => {
@@ -650,10 +649,13 @@ export default function TikTokLiveView({ user, showToast }) {
       showToast("Nhập số lượng áo trước khi copy báo đơn.");
       return;
     }
+    const customerLabel = billModalUser
+      ? `${billModalUser.nickname || `@${billModalUser.unique_id}`} (@${billModalUser.unique_id})`
+      : "";
     const lines = [];
     lines.push(
-      billCustomer.trim()
-        ? `Báo đơn ${billCustomer.trim()} (${c.totalQty} áo):`
+      customerLabel
+        ? `Báo đơn ${customerLabel} (${c.totalQty} áo):`
         : `Báo đơn (${c.totalQty} áo):`
     );
     if (c.fQty > 0 && c.fPrice > 0) {
@@ -675,72 +677,35 @@ export default function TikTokLiveView({ user, showToast }) {
     }
     lines.push(`=> Tổng thanh toán: ${formatVnd(c.finalTotal)}`);
 
+    // Save deposit amount back to customer if edited
+    if (billModalUser && c.depositVnd > 0) {
+      saveDepositChange({
+        uniqueId: billModalUser.unique_id,
+        nickname: billModalUser.nickname,
+        amount: c.depositVnd,
+      });
+    }
+
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
       showToast("Đã copy tin nhắn báo đơn!");
     } catch {
       showToast("Không copy được tự động.");
     }
-  }, [billCustomer, quickBillCalc, showToast]);
+  }, [billModalUser, quickBillCalc, saveDepositChange, showToast]);
 
   const openQuickBillForCustomer = useCallback(
     (d) => {
-      const label = d.nickname ? `${d.nickname} (@${d.unique_id})` : `@${d.unique_id}`;
-      setBillCustomer(label);
+      setBillModalUser({ unique_id: d.unique_id, nickname: d.nickname || d.unique_id });
       setBillDeposit(d.deposit_amount > 0 ? String(Math.round(d.deposit_amount / 1000)) : "");
       setBillFlatPrice(flatConfig.priceInput || "59");
       setBillFlatQty("");
       setBillOtherRows([{ id: Date.now(), qty: "", price: "" }]);
-      setFilter("report");
+      setBillShip("25");
+      setBillIncludeShip(true);
     },
     [flatConfig.priceInput]
   );
-
-  const reportList = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return Object.values(depositsMap)
-      .filter((d) => getOrderItems(d).length > 0)
-      .filter((d) => {
-        if (!q) return true;
-        const itemsText = getOrderItems(d).map((i) => i.code).join(" ");
-        return `${d.unique_id} ${d.nickname} ${d.note || ""} ${itemsText}`
-          .toLowerCase()
-          .includes(q);
-      })
-      .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
-  }, [depositsMap, search]);
-
-  const reportSummary = useMemo(() => {
-    let totalItems = 0;
-    let totalMoney = 0;
-    reportList.forEach((d) => {
-      totalItems += getOrderItems(d).length;
-      totalMoney += getOrderTotal(d);
-    });
-    return { customers: reportList.length, totalItems, totalMoney };
-  }, [reportList]);
-
-  const handleCopyAllBills = useCallback(async () => {
-    if (!reportList.length) {
-      showToast("Chưa có đơn nào để copy.");
-      return;
-    }
-    const blocks = reportList.map((d, idx) => {
-      const items = getOrderItems(d);
-      const total = getOrderTotal(d);
-      const st = getDepositStatus(d);
-      const stLabel = st === "deposited" ? "Đã cọc" : st === "pending" ? "Chờ cọc" : "Chưa cọc";
-      const codes = items.map((it) => `${it.code}(${formatShortVnd(it.price)})`).join(", ");
-      return `${idx + 1}. ${d.nickname || `@${d.unique_id}`} (@${d.unique_id}) [${stLabel}] — ${items.length} món: ${codes} => Tổng: ${formatVnd(total)}`;
-    });
-    const text = `TỔNG HỢP BÁO ĐƠN LIVE (${reportSummary.customers} khách · ${reportSummary.totalItems} món · ${formatVnd(reportSummary.totalMoney)})\n\n${blocks.join("\n")}`;
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(`Đã copy danh sách ${reportSummary.customers} đơn!`);
-    } catch {
-      showToast("Không copy được tự động.");
-    }
-  }, [reportList, reportSummary, showToast]);
 
   const isLiveActive = status === "connected" || status === "connecting";
 
@@ -901,7 +866,7 @@ export default function TikTokLiveView({ user, showToast }) {
 
       {/* Filters & Search */}
       <div className="mb-3 space-y-2">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-3 gap-1.5">
           {[
             { id: "all", label: `Tất cả (${counts.all})`, activeCls: "bg-blue-600 text-white" },
             {
@@ -914,17 +879,12 @@ export default function TikTokLiveView({ user, showToast }) {
               label: `Đã cọc (${counts.paidCustomers})`,
               activeCls: "bg-emerald-600 text-white",
             },
-            {
-              id: "report",
-              label: `Báo đơn (${counts.reportCustomers})`,
-              activeCls: "bg-slate-900 text-white",
-            },
           ].map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setFilter(p.id)}
-              className={`rounded-xl px-1 py-2 text-[11px] sm:text-xs font-bold transition cursor-pointer truncate ${
+              className={`rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-bold transition cursor-pointer truncate ${
                 filter === p.id
                   ? `${p.activeCls} shadow-xs`
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -956,338 +916,8 @@ export default function TikTokLiveView({ user, showToast }) {
         </div>
       </div>
 
-      {/* Tab Báo đơn riêng */}
-      {filter === "report" ? (
-        <div className="space-y-3">
-          {/* Quick Simple Bill Calculator */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-slate-900">Tính &amp; Báo đơn nhanh</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setBillCustomer("");
-                  setBillFlatQty("");
-                  setBillOtherRows([{ id: Date.now(), qty: "", price: "" }]);
-                  setBillDeposit("");
-                  setBillShip("25");
-                  setBillIncludeShip(true);
-                }}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
-              >
-                Làm mới
-              </button>
-            </div>
-
-            {/* Khách hàng */}
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Tên / @username khách (tùy chọn)
-              </label>
-              <input
-                type="text"
-                value={billCustomer}
-                onChange={(e) => setBillCustomer(e.target.value)}
-                placeholder="VD: Thúy Vy (@bonbon7820)"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:bg-white"
-              />
-            </div>
-
-            {/* Áo đồng giá */}
-            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-violet-900">Áo đồng giá</span>
-                {quickBillCalc.flatSubtotal > 0 && (
-                  <span className="font-bold text-violet-700">
-                    = {formatVnd(quickBillCalc.flatSubtotal)}
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-0.5">Số lượng</label>
-                  <input
-                    type="number"
-                    min="0"
-                    inputMode="numeric"
-                    value={billFlatQty}
-                    onChange={(e) => setBillFlatQty(e.target.value)}
-                    placeholder="0"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-violet-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-0.5">
-                    Giá đồng giá (VD: 59)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={billFlatPrice}
-                    onChange={(e) => setBillFlatPrice(e.target.value)}
-                    placeholder="59"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-violet-500"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Áo giá khác */}
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-800">Áo giá khác (sale / lẻ)</span>
-                {quickBillCalc.otherSubtotal > 0 && (
-                  <span className="font-bold text-blue-700">
-                    = {formatVnd(quickBillCalc.otherSubtotal)}
-                  </span>
-                )}
-              </div>
-
-              {billOtherRows.map((row, idx) => (
-                <div key={row.id} className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min="0"
-                    inputMode="numeric"
-                    value={row.qty}
-                    onChange={(e) =>
-                      setBillOtherRows((prev) =>
-                        prev.map((r) => (r.id === row.id ? { ...r, qty: e.target.value } : r))
-                      )
-                    }
-                    placeholder="SL"
-                    className="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                  />
-                  <span className="text-xs text-slate-400 font-bold">×</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={row.price}
-                    onChange={(e) =>
-                      setBillOtherRows((prev) =>
-                        prev.map((r) => (r.id === row.id ? { ...r, price: e.target.value } : r))
-                      )
-                    }
-                    placeholder="Giá (VD: 35 hoặc 80)"
-                    className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-blue-500"
-                  />
-                  {billOtherRows.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBillOtherRows((prev) => prev.filter((r) => r.id !== row.id))
-                      }
-                      className="px-1.5 text-slate-400 hover:text-red-600 text-base font-bold cursor-pointer"
-                      title="Xóa dòng"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              ))}
-
-              <button
-                type="button"
-                onClick={() =>
-                  setBillOtherRows((prev) => [...prev, { id: Date.now(), qty: "", price: "" }])
-                }
-                className="text-xs font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
-              >
-                + Thêm mức giá khác
-              </button>
-            </div>
-
-            {/* Trừ cọc & Ship toàn quốc 25k */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Trừ cọc (VD: 50)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={billDeposit}
-                  onChange={(e) => setBillDeposit(e.target.value)}
-                  placeholder="0"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-600">Ship toàn quốc</label>
-                  <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={billIncludeShip}
-                      onChange={(e) => setBillIncludeShip(e.target.checked)}
-                      className="accent-blue-600"
-                    />
-                    Tính ship
-                  </label>
-                </div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  disabled={!billIncludeShip}
-                  value={billIncludeShip ? billShip : "0"}
-                  onChange={(e) => setBillShip(e.target.value)}
-                  placeholder="25"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
-                />
-              </div>
-            </div>
-
-            {/* Kết quả tổng đơn */}
-            <div className="rounded-xl bg-slate-900 p-3.5 text-white space-y-1.5">
-              <div className="flex justify-between text-xs text-slate-300">
-                <span>Tiền hàng ({quickBillCalc.totalQty} áo)</span>
-                <span>{formatVnd(quickBillCalc.goodsTotal)}</span>
-              </div>
-              {quickBillCalc.depositVnd > 0 && (
-                <div className="flex justify-between text-xs text-emerald-400">
-                  <span>Trừ đã cọc</span>
-                  <span>-{formatVnd(quickBillCalc.depositVnd)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-xs text-slate-300">
-                <span>Ship toàn quốc</span>
-                <span>+{formatVnd(quickBillCalc.shipVnd)}</span>
-              </div>
-              <div className="flex items-baseline justify-between border-t border-white/15 pt-2">
-                <span className="text-sm font-bold">Tổng thanh toán</span>
-                <span className="text-xl font-extrabold text-amber-300">
-                  {formatVnd(quickBillCalc.finalTotal)}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCopyQuickBill}
-              className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 cursor-pointer"
-            >
-              Copy tin nhắn báo đơn
-            </button>
-          </div>
-
-          {/* Danh sách đơn đã chốt từ bình luận (nếu có) */}
-          {reportList.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-                  Đơn chốt từ bình luận ({reportSummary.customers} khách ·{" "}
-                  {formatVnd(reportSummary.totalMoney)})
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyAllBills}
-                  className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
-                >
-                  Copy tất cả
-                </button>
-              </div>
-              {reportList.map((d) => {
-                const st = getDepositStatus(d);
-                const isPaid = st === "deposited";
-                const isPending = st === "pending";
-                const items = getOrderItems(d);
-                const total = getOrderTotal(d);
-                const deposited = Number(d.deposit_amount) || 0;
-                const remain = Math.max(0, total - deposited);
-
-                return (
-                  <div
-                    key={d.unique_id}
-                    className={`rounded-2xl border border-l-4 p-3 space-y-2 ${
-                      isPaid
-                        ? "border-emerald-200 border-l-emerald-500 bg-emerald-50/60"
-                        : isPending
-                          ? "border-amber-200 border-l-amber-500 bg-amber-50/70"
-                          : "border-slate-200 border-l-blue-500 bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-baseline gap-1.5">
-                          <span className="text-[15px] font-semibold text-slate-900 break-words">
-                            {d.nickname || `@${d.unique_id}`}
-                          </span>
-                          <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
-                        </div>
-                        <span
-                          className={`mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                            isPaid
-                              ? "bg-emerald-100 text-emerald-800"
-                              : isPending
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {isPaid
-                            ? "✓ Đã cọc · Hợp lệ"
-                            : isPending
-                              ? "Chờ cọc · Chưa hợp lệ"
-                              : "Chưa cọc"}
-                        </span>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="text-base font-extrabold text-blue-700">
-                          {formatVnd(total)}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{items.length} món</div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1">
-                      {items.map((it, idx) => (
-                        <span
-                          key={it.id || idx}
-                          className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700"
-                        >
-                          Mã {it.code} · {formatShortVnd(it.price)}
-                        </span>
-                      ))}
-                    </div>
-
-                    {deposited > 0 && (
-                      <div className="text-xs font-semibold text-emerald-800">
-                        Đã cọc: {formatVnd(deposited)} · Còn lại: {formatVnd(remain)}
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyBill(d)}
-                        className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer"
-                      >
-                        Copy báo đơn
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDetailTarget({ ...d, deposit_status: st });
-                          setManualCode("");
-                          setManualPrice(
-                            flatConfig.enabled && flatPriceVnd > 0
-                              ? String(flatPriceVnd / 1000)
-                              : ""
-                          );
-                        }}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer px-1"
-                      >
-                        Sửa đơn
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : filter === "pending" || filter === "paid" ? (
+      {/* Comment Feed or Customer Lists (Chờ cọc / Đã cọc) */}
+      {filter === "pending" || filter === "paid" ? (
         <div className="space-y-2">
           {customerListByFilter.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
@@ -1632,6 +1262,211 @@ export default function TikTokLiveView({ user, showToast }) {
               );
             })
           )}
+        </div>
+      )}
+
+      {/* Per-Customer Quick Bill Modal */}
+      {billModalUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBillModalUser(null);
+          }}
+        >
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-4 sm:p-5 shadow-xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900 truncate">
+                  Báo đơn: {billModalUser.nickname || `@${billModalUser.unique_id}`}
+                </h3>
+                <p className="text-xs text-slate-400">@{billModalUser.unique_id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBillModalUser(null)}
+                className="text-slate-400 hover:text-slate-700 text-lg cursor-pointer px-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Áo đồng giá */}
+            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-violet-900">Áo đồng giá</span>
+                {quickBillCalc.flatSubtotal > 0 && (
+                  <span className="font-bold text-violet-700">
+                    = {formatVnd(quickBillCalc.flatSubtotal)}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">Số lượng</label>
+                  <input
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    value={billFlatQty}
+                    onChange={(e) => setBillFlatQty(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-violet-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">
+                    Giá đồng giá (VD: 59)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={billFlatPrice}
+                    onChange={(e) => setBillFlatPrice(e.target.value)}
+                    placeholder="59"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-violet-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Áo giá khác */}
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-800">Áo giá khác (sale / lẻ)</span>
+                {quickBillCalc.otherSubtotal > 0 && (
+                  <span className="font-bold text-blue-700">
+                    = {formatVnd(quickBillCalc.otherSubtotal)}
+                  </span>
+                )}
+              </div>
+
+              {billOtherRows.map((row) => (
+                <div key={row.id} className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    value={row.qty}
+                    onChange={(e) =>
+                      setBillOtherRows((prev) =>
+                        prev.map((r) => (r.id === row.id ? { ...r, qty: e.target.value } : r))
+                      )
+                    }
+                    placeholder="SL"
+                    className="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-blue-500"
+                  />
+                  <span className="text-xs text-slate-400 font-bold">×</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={row.price}
+                    onChange={(e) =>
+                      setBillOtherRows((prev) =>
+                        prev.map((r) => (r.id === row.id ? { ...r, price: e.target.value } : r))
+                      )
+                    }
+                    placeholder="Giá (VD: 35 hoặc 80)"
+                    className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold outline-none focus:border-blue-500"
+                  />
+                  {billOtherRows.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBillOtherRows((prev) => prev.filter((r) => r.id !== row.id))
+                      }
+                      className="px-1.5 text-slate-400 hover:text-red-600 text-base font-bold cursor-pointer"
+                      title="Xóa dòng"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setBillOtherRows((prev) => [...prev, { id: Date.now(), qty: "", price: "" }])
+                }
+                className="text-xs font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+              >
+                + Thêm mức giá khác
+              </button>
+            </div>
+
+            {/* Trừ cọc & Ship toàn quốc 25k */}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Trừ cọc (VD: 50)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={billDeposit}
+                  onChange={(e) => setBillDeposit(e.target.value)}
+                  placeholder="0"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">Ship toàn quốc</label>
+                  <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={billIncludeShip}
+                      onChange={(e) => setBillIncludeShip(e.target.checked)}
+                      className="accent-blue-600"
+                    />
+                    Tính ship
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  disabled={!billIncludeShip}
+                  value={billIncludeShip ? billShip : "0"}
+                  onChange={(e) => setBillShip(e.target.value)}
+                  placeholder="25"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 disabled:bg-slate-100 disabled:text-slate-400"
+                />
+              </div>
+            </div>
+
+            {/* Kết quả tổng đơn */}
+            <div className="rounded-xl bg-slate-900 p-3.5 text-white space-y-1.5">
+              <div className="flex justify-between text-xs text-slate-300">
+                <span>Tiền hàng ({quickBillCalc.totalQty} áo)</span>
+                <span>{formatVnd(quickBillCalc.goodsTotal)}</span>
+              </div>
+              {quickBillCalc.depositVnd > 0 && (
+                <div className="flex justify-between text-xs text-emerald-400">
+                  <span>Trừ đã cọc</span>
+                  <span>-{formatVnd(quickBillCalc.depositVnd)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-slate-300">
+                <span>Ship toàn quốc</span>
+                <span>+{formatVnd(quickBillCalc.shipVnd)}</span>
+              </div>
+              <div className="flex items-baseline justify-between border-t border-white/15 pt-2">
+                <span className="text-sm font-bold">Tổng thanh toán</span>
+                <span className="text-xl font-extrabold text-amber-300">
+                  {formatVnd(quickBillCalc.finalTotal)}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCopyQuickBill}
+              className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 cursor-pointer"
+            >
+              Copy tin nhắn báo đơn
+            </button>
+          </div>
         </div>
       )}
 
