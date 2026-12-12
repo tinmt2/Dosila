@@ -4,9 +4,12 @@
   if (!Store) return;
 
   const appShell = document.getElementById("appShell");
+  const topbarTitle = document.getElementById("topbarTitle");
   const accountBtn = document.getElementById("accountBtn");
   const accountDot = document.getElementById("accountDot");
   const accountBtnLabel = document.getElementById("accountBtnLabel");
+  const mobileAccountBtn = document.getElementById("mobileAccountBtn");
+  const mobileAccountDot = document.getElementById("mobileAccountDot");
 
   // Editor cloud controls
   const batchSelect = document.getElementById("batchSelect");
@@ -93,7 +96,7 @@
 
   // Local cache
   let state = {
-    tab: "editor",
+    tab: "revenue",
     invStatus: "available",
     invSearch: "",
     invBatchId: "",
@@ -154,9 +157,54 @@
   });
 
   // ==================== NAVIGATION TABS ====================
+  const TAB_TITLES = {
+    revenue: "📊 Tổng quan & Doanh thu",
+    inventory: "👕 Kho hàng",
+    batches: "📦 Kiện hàng & Nguồn",
+    editor: "🎨 Chỉnh sửa ảnh & Nhập áo",
+  };
+
+  function closeAllPhotoMenus() {
+    document.querySelectorAll("[data-photo-menu]").forEach((wrap) => {
+      wrap.classList.remove("open");
+      const dd = wrap.querySelector("[data-photo-dropdown]");
+      if (dd) dd.classList.add("hidden");
+    });
+  }
+
+  document.querySelectorAll("[data-photo-menu-toggle]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wrap = btn.closest("[data-photo-menu]");
+      const dd = wrap && wrap.querySelector("[data-photo-dropdown]");
+      if (!dd) return;
+      const willOpen = dd.classList.contains("hidden");
+      closeAllPhotoMenus();
+      if (willOpen) {
+        wrap.classList.add("open");
+        dd.classList.remove("hidden");
+      }
+    });
+  });
+
+  document.querySelectorAll(".photo-dropdown-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      setTimeout(closeAllPhotoMenus, 50);
+    });
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-photo-menu]")) {
+      closeAllPhotoMenus();
+    }
+  });
+
   function switchTab(tabName) {
     state.tab = tabName;
     appShell.setAttribute("data-tab", tabName);
+    if (topbarTitle && TAB_TITLES[tabName]) {
+      topbarTitle.textContent = TAB_TITLES[tabName];
+    }
 
     document.querySelectorAll(".nav-tab, .tabbar-item").forEach((el) => {
       el.classList.toggle("active", el.dataset.tab === tabName);
@@ -170,6 +218,8 @@
       renderAllShopViews();
     }
   }
+
+  window.DosilaNav = { switchTab };
 
   document.querySelectorAll(".nav-tab, .tabbar-item").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -185,6 +235,10 @@
     if (user) {
       accountDot.classList.remove("offline");
       accountDot.classList.add("online");
+      if (mobileAccountDot) {
+        mobileAccountDot.classList.remove("offline");
+        mobileAccountDot.classList.add("online");
+      }
       accountBtnLabel.textContent = user.email.split("@")[0];
       authLoggedInBox.classList.remove("hidden");
       authForm.classList.add("hidden");
@@ -192,7 +246,12 @@
     } else {
       accountDot.classList.remove("online");
       accountDot.classList.add("offline");
-      accountBtnLabel.textContent = "Đăng nhập";
+      if (mobileAccountDot) {
+        mobileAccountDot.classList.remove("online");
+        mobileAccountDot.classList.add("offline");
+      }
+      accountBtnLabel.textContent = "Đăng nhập chủ shop";
+      authLoggedInBox.classList.remove("hidden");
       authLoggedInBox.classList.add("hidden");
       authForm.classList.remove("hidden");
     }
@@ -220,6 +279,7 @@
   }
 
   accountBtn.addEventListener("click", openAuthModal);
+  if (mobileAccountBtn) mobileAccountBtn.addEventListener("click", openAuthModal);
   document.querySelectorAll(".open-auth-btn").forEach((btn) => {
     btn.addEventListener("click", openAuthModal);
   });

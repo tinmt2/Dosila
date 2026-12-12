@@ -165,6 +165,9 @@
         updateCanvasLayout();
 
         appShell.classList.add("has-image");
+        if (window.DosilaNav && window.DosilaNav.switchTab) {
+          window.DosilaNav.switchTab("editor");
+        }
         emptyState.classList.add("hidden");
         canvasContainer.classList.remove("hidden");
         resetPosBtn.disabled = false;

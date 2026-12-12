@@ -1746,3 +1746,296 @@ input[type="color"] {
     transform: translateY(-1px);
   }
 }
+
+
+/* ============================================================
+   ADMIN DASHBOARD SIDEBAR LAYOUT & UNIFIED ADD-PHOTO DROPDOWN
+   ============================================================ */
+
+.app-shell.admin-layout {
+  flex-direction: row;
+}
+
+.admin-sidebar {
+  width: 244px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  gap: 14px;
+  z-index: 35;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 8px;
+}
+
+.sidebar-brand h1 {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.sidebar-nav .nav-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #475569;
+  background: transparent;
+}
+
+.sidebar-nav .nav-tab:hover {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.sidebar-nav .nav-tab.active {
+  background: #eff6ff;
+  color: var(--primary);
+  box-shadow: none;
+}
+
+.nav-ico {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
+}
+
+.sidebar-footer {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-link,
+.sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  text-decoration: none;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sidebar-link:hover,
+.sidebar-account:hover {
+  background: #f1f5f9;
+}
+
+.admin-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar-page-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-only-brand,
+.mobile-global-add,
+.mobile-only-account {
+  display: none;
+}
+
+.header-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Unified Add-Photo Dropdown Button */
+.add-photo-menu-wrap {
+  position: relative;
+}
+
+.btn-add-main {
+  width: 100%;
+  justify-content: space-between;
+  padding: 11px 14px;
+  font-size: 14px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+}
+
+.btn-add-main .caret,
+.btn-add-compact .caret,
+.btn-add-mobile .caret,
+.btn-studio-single .caret {
+  font-size: 11px;
+  opacity: 0.85;
+  transition: transform 0.15s ease;
+}
+
+.add-photo-menu-wrap.open .caret {
+  transform: rotate(180deg);
+}
+
+.photo-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 230px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: fadeSlideUp 0.15s ease-out;
+}
+
+.photo-dropdown-right {
+  left: auto;
+  right: 0;
+}
+
+.photo-dropdown-center {
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 250px;
+}
+
+.photo-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.photo-dropdown-item:hover {
+  background: #eff6ff;
+}
+
+.pdi-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #f1f5f9;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.photo-dropdown-item:hover .pdi-icon {
+  background: #dbeafe;
+}
+
+.photo-dropdown-item strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.photo-dropdown-item span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.studio-menu-wrap {
+  display: inline-block;
+}
+
+.btn-studio-single {
+  padding: 14px 24px;
+  font-size: 15px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.35);
+}
+
+/* Override mobile layout for Admin Dashboard */
+@media (max-width: 900px) {
+  body {
+    background: var(--bg);
+  }
+
+  .app-shell.admin-layout {
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .admin-sidebar,
+  .desktop-only-title {
+    display: none;
+  }
+
+  .admin-main {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .mobile-only-brand {
+    display: flex;
+  }
+
+  .mobile-global-add,
+  .mobile-only-account {
+    display: inline-flex;
+  }
+
+  /* When editing a loaded photo on mobile, hide global "+ Thêm áo" so contextual "📷 Đổi ảnh" shows cleanly */
+  .app-shell.has-image[data-tab="editor"] .mobile-global-add {
+    display: none;
+  }
+
+  .btn-add-mobile {
+    padding: 7px 12px;
+    font-size: 12.5px;
+    border-radius: 999px;
+  }
+
+  .mobile-only-account {
+    padding: 6px 10px;
+  }
+
+  .app-shell[data-tab="editor"]:not(.has-image) .stage-wrap {
+    min-height: calc(100dvh - 114px - env(safe-area-inset-bottom));
+  }
+}
