@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chỉnh Sửa Ảnh Áo — Điền Dài, Rộng & Giá</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">👕</div>
+        <div>
+          <h1>Gắn Thông Số Áo</h1>
+          <p class="subtitle">Điền chiều dài, chiều rộng &amp; giá trực tiếp lên ảnh</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <label class="btn btn-secondary" for="imageInput">
+          <span>📁 Chọn ảnh mới</span>
+        </label>
+        <input type="file" id="imageInput" accept="image/*,.heic,.heif" hidden />
+        <button id="resetPosBtn" class="btn btn-ghost" disabled title="Đưa các nhãn về vị trí mặc định">
+          ↺ Đặt lại vị trí
+        </button>
+        <button id="copyBtn" class="btn btn-secondary" disabled title="Sao chép ảnh để dán vào Zalo / Facebook">
+          📋 Sao chép ảnh
+        </button>
+        <button id="downloadBtn" class="btn btn-primary" disabled>
+          ⬇ Tải ảnh xuống
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Canvas Stage -->
+      <section class="stage-wrap" id="dropZone">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">🖼️</div>
+          <h2>Kéo thả ảnh áo vào đây</h2>
+          <p>Hoặc bấm nút bên dưới để chọn ảnh từ máy tính (JPG, PNG, WebP)</p>
+          <label class="btn btn-primary btn-lg" for="imageInput">Chọn ảnh áo</label>
+          <p class="hint">Mẹo: Bạn cũng có thể nhấn <strong>Ctrl + V</strong> để dán ảnh trực tiếp từ clipboard.</p>
+        </div>
+
+        <div class="canvas-container hidden" id="canvasContainer">
+          <canvas id="editorCanvas"></canvas>
+          <div class="canvas-tip">
+            💡 Kéo thả chữ Dài, Rộng và nhãn Giá đến vị trí bất kỳ
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar Controls -->
+      <aside class="sidebar">
+        <!-- Section: Thông tin áo -->
+        <div class="panel">
+          <h3 class="panel-title">📏 Thông số áo &amp; Giá</h3>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="lengthInput">Chiều dài (cm)</label>
+              <input type="text" id="lengthInput" placeholder="VD: 70" value="70" />
+            </div>
+            <div class="field">
+              <label for="widthInput">Chiều rộng (cm)</label>
+              <input type="text" id="widthInput" placeholder="VD: 54" value="54" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="priceInput">Giá bán</label>
+            <div class="input-with-chips">
+              <input type="text" id="priceInput" placeholder="VD: 250k hoặc 250.000đ" value="250k" />
+              <div class="quick-chips">
+                <button type="button" class="chip" data-suffix="k">+k</button>
+                <button type="button" class="chip" data-suffix=".000đ">+.000đ</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="noteInput">Ghi chú / Size <span class="optional">(tùy chọn)</span></label>
+            <input type="text" id="noteInput" placeholder="VD: Size L • Mới 98%" value="" />
+          </div>
+        </div>
+
+        <!-- Section: Kiểu hiển thị -->
+        <div class="panel">
+          <h3 class="panel-title">🎨 Kiểu hiển thị</h3>
+
+          <div class="mode-switch">
+            <button type="button" class="mode-btn active" data-mode="arrows">
+              <strong>Chữ tách rời + Giá</strong>
+              <span>Hiển thị riêng chữ Dài, Rộng &amp; Giá</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="card">
+              <strong>Thẻ thông số gọn</strong>
+              <span>Gộp Dài, Rộng, Giá vào 1 khung đẹp</span>
+            </button>
+          </div>
+
+          <div class="field" style="margin-top: 14px;">
+            <label for="scaleSlider">
+              Kích thước chữ &amp; nhãn
+              <span class="val-badge" id="scaleVal">100%</span>
+            </label>
+            <input type="range" id="scaleSlider" min="60" max="180" value="100" />
+          </div>
+
+          <div class="field">
+            <label>Màu đường đo / chữ</label>
+            <div class="swatch-row" id="lineColorSwatches">
+              <button type="button" class="swatch active" data-color="#111827" style="background:#111827"></button>
+              <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff"></button>
+              <button type="button" class="swatch" data-color="#ef4444" style="background:#ef4444"></button>
+              <button type="button" class="swatch" data-color="#2563eb" style="background:#2563eb"></button>
+              <button type="button" class="swatch" data-color="#facc15" style="background:#facc15"></button>
+              <input type="color" id="lineColorPicker" value="#111827" title="Chọn màu khác" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Màu nhãn giá</label>
+            <div class="swatch-row" id="priceColorSwatches">
+              <button type="button" class="swatch active" data-color="#ef4444" style="background:#ef4444"></button>
+              <button type="button" class="swatch" data-color="#111827" style="background:#111827"></button>
+              <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b"></button>
+              <button type="button" class="swatch" data-color="#2563eb" style="background:#2563eb"></button>
+              <button type="button" class="swatch" data-color="#10b981" style="background:#10b981"></button>
+              <input type="color" id="priceColorPicker" value="#ef4444" title="Chọn màu khác" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="bgOpacitySlider">
+              Độ đậm nền nhãn
+              <span class="val-badge" id="bgOpacityVal">75%</span>
+            </label>
+            <input type="range" id="bgOpacitySlider" min="0" max="100" value="75" />
+          </div>
+        </div>
+
+        <!-- Section: Xuất ảnh -->
+        <div class="panel">
+          <h3 class="panel-title">💾 Định dạng xuất</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="formatSelect">Định dạng</label>
+              <select id="formatSelect">
+                <option value="image/jpeg">JPG (Nhẹ, đăng bài nhanh)</option>
+                <option value="image/png">PNG (Chất lượng cao nhất)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/heic-to@1.1.14/dist/iife/heic-to.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
