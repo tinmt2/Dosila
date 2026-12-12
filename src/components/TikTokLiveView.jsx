@@ -527,9 +527,9 @@ export default function TikTokLiveView({ user, showToast }) {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-1.5">
-                    <strong className="text-sm font-extrabold text-slate-900 break-words">
+                    <span className="text-[15px] font-semibold text-slate-900 break-words">
                       {d.nickname || `@${d.unique_id}`}
-                    </strong>
+                    </span>
                     <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
                   </div>
                   <div className="mt-0.5 text-xs font-semibold text-emerald-800">
@@ -601,9 +601,9 @@ export default function TikTokLiveView({ user, showToast }) {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-1.5">
-                      <strong className="text-sm font-extrabold text-slate-900 break-words">
+                      <span className="text-[15px] font-semibold text-slate-900 break-words">
                         {c.nickname || `@${c.uniqueId}`}
-                      </strong>
+                      </span>
                       <span className="text-xs text-slate-400 break-all">@{c.uniqueId}</span>
                       <span className="ml-auto text-[11px] text-slate-400">
                         {formatTime(c.timestamp)}
