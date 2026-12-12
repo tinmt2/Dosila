@@ -168,10 +168,47 @@
     itemModal.classList.remove("hidden");
   }
 
+  function buildVietQrUrl(amount, transferContent) {
+    const bank = cfg.BANK || {};
+    if (!bank.CODE || !bank.ACCOUNT_NO) return "";
+    const params = new URLSearchParams({
+      amount: String(Math.max(0, Math.round(Number(amount) || 0))),
+      addInfo: transferContent,
+      accountName: bank.ACCOUNT_NAME || "",
+    });
+    return `https://img.vietqr.io/image/${encodeURIComponent(bank.CODE)}-${encodeURIComponent(bank.ACCOUNT_NO)}-compact2.png?${params.toString()}`;
+  }
+
+  function copyText(text, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => showToast(`Đã sao chép ${label}: ${text}`),
+        () => showToast(`${label}: ${text}`)
+      );
+    } else {
+      showToast(`${label}: ${text}`);
+    }
+  }
+
   function renderOrderForm(item) {
     itemModalTitle.textContent = `Đặt mua ${item.code} — ${formatShort(item.sell_price)}`;
     itemModalBody.innerHTML = `
       <form class="order-form" id="publicOrderForm">
+        <div class="ofield">
+          <label>Hình thức thanh toán</label>
+          <div class="pay-methods" id="payMethods">
+            <label class="pay-opt selected">
+              <input type="radio" name="payMethod" value="vietqr" checked />
+              <strong>🏦 Chuyển khoản QR</strong>
+              <span>Quét mã VietQR nhanh</span>
+            </label>
+            <label class="pay-opt">
+              <input type="radio" name="payMethod" value="cod" />
+              <strong>🚚 Thanh toán COD</strong>
+              <span>Trả tiền khi nhận hàng</span>
+            </label>
+          </div>
+        </div>
         <div class="ofield">
           <label for="ordName">Họ tên của bạn *</label>
           <input type="text" id="ordName" required placeholder="VD: Nguyễn Minh Anh" />
@@ -193,10 +230,23 @@
       </form>
     `;
 
+    const payOpts = itemModalBody.querySelectorAll(".pay-opt");
+    payOpts.forEach((opt) => {
+      opt.addEventListener("click", () => {
+        payOpts.forEach((o) => o.classList.remove("selected"));
+        opt.classList.add("selected");
+      });
+    });
+
     document.getElementById("backToDetailBtn").addEventListener("click", () => openItemDetail(item));
     document.getElementById("publicOrderForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const submitBtn = document.getElementById("submitOrderBtn");
+      const payMethod = itemModalBody.querySelector('input[name="payMethod"]:checked')?.value || "vietqr";
+      const payTag = payMethod === "vietqr" ? "[CK VietQR]" : "[COD]";
+      const userNote = document.getElementById("ordNote").value.trim();
+      const combinedNote = [payTag, userNote].filter(Boolean).join(" ");
+
       submitBtn.disabled = true;
       submitBtn.textContent = "⏳ Đang gửi đơn hàng...";
 
@@ -206,7 +256,7 @@
           p_customer_name: document.getElementById("ordName").value.trim(),
           p_customer_contact: document.getElementById("ordPhone").value.trim(),
           p_address: document.getElementById("ordAddress").value.trim(),
-          p_note: document.getElementById("ordNote").value.trim(),
+          p_note: combinedNote,
         });
         if (error) throw error;
 
@@ -214,22 +264,74 @@
         allItems = allItems.filter((x) => x.id !== item.id);
         renderCatalog();
 
-        itemModalTitle.textContent = "Đặt hàng thành công!";
+        const transferCode = `DOSILA ${item.code.replace(/[^a-zA-Z0-9]/g, "")}`;
+        const qrUrl = buildVietQrUrl(item.sell_price, transferCode);
+        const bank = cfg.BANK || {};
+
+        itemModalTitle.textContent =
+          payMethod === "vietqr" ? "Quét mã chuyển khoản VietQR" : "Đặt hàng thành công!";
+
         itemModalBody.innerHTML = `
           <div class="order-success">
-            <div class="success-icon">🎉</div>
+            <div class="success-icon">${payMethod === "vietqr" ? "🏦" : "🎉"}</div>
             <h4>Đã giữ áo ${escapeHtml(item.code)} cho bạn!</h4>
-            <p>Shop đã nhận được thông tin đơn hàng (${formatVnd(item.sell_price)}) và sẽ liên hệ xác nhận qua SĐT/Zalo của bạn sớm nhất.</p>
+            ${
+              payMethod === "vietqr" && qrUrl
+                ? `
+              <p>Quét mã QR bên dưới bằng app ngân hàng (đã điền sẵn số tiền &amp; nội dung), sau đó gửi bill qua Zalo cho shop nhé!</p>
+              <div class="vietqr-box">
+                <img class="vietqr-img" src="${escapeHtml(qrUrl)}" alt="Mã VietQR thanh toán" />
+                <div class="bank-info-list">
+                  <div class="bank-row">
+                    <span>Ngân hàng</span>
+                    <strong>${escapeHtml(bank.NAME || bank.CODE)}</strong>
+                  </div>
+                  <div class="bank-row">
+                    <span>Chủ TK</span>
+                    <strong>${escapeHtml(bank.ACCOUNT_NAME)}</strong>
+                  </div>
+                  <div class="bank-row">
+                    <span>Số TK</span>
+                    <div>
+                      <strong>${escapeHtml(bank.ACCOUNT_NO)}</strong>
+                      <button type="button" class="copy-mini" id="copyStkBtn">Copy</button>
+                    </div>
+                  </div>
+                  <div class="bank-row">
+                    <span>Số tiền</span>
+                    <strong style="color:#ef4444">${formatVnd(item.sell_price)}</strong>
+                  </div>
+                  <div class="bank-row">
+                    <span>Nội dung CK</span>
+                    <div>
+                      <strong>${escapeHtml(transferCode)}</strong>
+                      <button type="button" class="copy-mini" id="copyContentBtn">Copy</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              `
+                : `<p>Shop đã nhận được đơn COD (${formatVnd(item.sell_price)}) và sẽ liên hệ xác nhận qua SĐT/Zalo của bạn sớm nhất.</p>`
+            }
             <div class="cta-stack">
               ${
                 zaloPhone
-                  ? `<a class="btn-full btn-zalo-full" href="https://zalo.me/${zaloPhone}" target="_blank" rel="noopener">💬 Nhắn Zalo shop xác nhận nhanh</a>`
+                  ? `<a class="btn-full btn-zalo-full" href="https://zalo.me/${zaloPhone}" target="_blank" rel="noopener">💬 ${payMethod === "vietqr" ? "Gửi bill / Nhắn Zalo shop" : "Nhắn Zalo shop xác nhận nhanh"}</a>`
                   : ""
               }
               <button type="button" class="btn-full btn-outline" id="doneOrderBtn">Tiếp tục xem áo khác</button>
             </div>
           </div>
         `;
+
+        const copyStkBtn = document.getElementById("copyStkBtn");
+        if (copyStkBtn) {
+          copyStkBtn.addEventListener("click", () => copyText(bank.ACCOUNT_NO, "Số TK"));
+        }
+        const copyContentBtn = document.getElementById("copyContentBtn");
+        if (copyContentBtn) {
+          copyContentBtn.addEventListener("click", () => copyText(transferCode, "Nội dung CK"));
+        }
         document.getElementById("doneOrderBtn").addEventListener("click", () => {
           itemModal.classList.add("hidden");
         });
