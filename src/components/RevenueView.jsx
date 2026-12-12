@@ -31,7 +31,6 @@ export default function RevenueView({
   onDeleteExpense,
 }) {
   const [period, setPeriod] = useState("month");
-  const [hoveredDay, setHoveredDay] = useState(null);
 
   const stats = useMemo(() => {
     const periodOrders = orders.filter(
@@ -59,26 +58,6 @@ export default function RevenueView({
       stockValue,
     };
   }, [orders, expenses, products, period]);
-
-  // 7-day mini revenue chart data
-  const chartDays = useMemo(() => {
-    const days = [];
-    const now = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
-      const key = d.toDateString();
-      const label = `${d.getDate()}/${d.getMonth() + 1}`;
-      const dayOrders = orders.filter(
-        (o) => o.status === "completed" && new Date(o.created_at).toDateString() === key
-      );
-      const rev = dayOrders.reduce((s, o) => s + (o.sold_price || 0), 0);
-      const prof = dayOrders.reduce((s, o) => s + ((o.sold_price || 0) - (o.cost_price || 0)), 0);
-      days.push({ key, label, rev, prof, count: dayOrders.length });
-    }
-    const maxVal = Math.max(1, ...days.map((d) => d.rev));
-    return { days, maxVal };
-  }, [orders]);
 
   const kpis = [
     {
@@ -196,54 +175,6 @@ export default function RevenueView({
             <div className="mt-1.5 text-xs text-slate-500">{item.sub}</div>
           </motion.div>
         ))}
-      </div>
-
-      {/* Interactive 7-day Revenue Chart */}
-      <div className="mb-6 rounded-2xl border border-slate-200/70 bg-white p-4 md:p-5 shadow-xs">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm md:text-base font-bold text-slate-900">Biểu đồ doanh thu 7 ngày gần nhất</h3>
-            <p className="text-xs text-slate-500">
-              {hoveredDay
-                ? `Ngày ${hoveredDay.label}: Doanh thu ${formatVnd(hoveredDay.rev)} • Lãi gộp ${formatVnd(hoveredDay.prof)} (${hoveredDay.count} đơn)`
-                : "Rê chuột hoặc chạm vào cột để xem chi tiết từng ngày"}
-            </p>
-          </div>
-        </div>
-        <div className="grid grid-cols-7 items-end gap-2 md:gap-4 h-36 pt-4">
-          {chartDays.days.map((d) => {
-            const pct = d.rev > 0 ? Math.max(10, Math.round((d.rev / chartDays.maxVal) * 100)) : 4;
-            const isHovered = hoveredDay?.key === d.key;
-            return (
-              <div
-                key={d.key}
-                onMouseEnter={() => setHoveredDay(d)}
-                onMouseLeave={() => setHoveredDay(null)}
-                onClick={() => setHoveredDay(d)}
-                className="flex h-full flex-col items-center justify-end gap-2 cursor-pointer group"
-              >
-                <span className="text-[10px] font-semibold text-slate-400 group-hover:text-blue-600 transition-colors tabular-nums">
-                  {d.rev > 0 ? formatShortVnd(d.rev) : ""}
-                </span>
-                <div className="relative flex w-full max-w-[44px] flex-1 items-end rounded-xl bg-slate-100/80 p-1">
-                  <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: `${pct}%` }}
-                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className={`w-full rounded-lg transition-colors ${
-                      d.rev > 0
-                        ? isHovered
-                          ? "bg-blue-700"
-                          : "bg-blue-500"
-                        : "bg-slate-200"
-                    }`}
-                  />
-                </div>
-                <span className="text-[11px] font-medium text-slate-500">{d.label}</span>
-              </div>
-            );
-          })}
-        </div>
       </div>
 
       {/* 2-Column Split: Recent Orders & Expenses */}
