@@ -13,6 +13,7 @@ import { formatVnd, formatShortVnd, parsePrice } from "../lib/format";
 const LS_DEPOSITS_FALLBACK = "dosila_live_deposits_local";
 const LS_ACCOUNTS_FALLBACK = "dosila_live_accounts_local";
 const LS_FLAT_CONFIG = "dosila_live_flat_price_config";
+const LS_QUICK_BILLS = "dosila_live_quick_bills_local";
 const MAX_COMMENTS = 300;
 
 function normalizeUsername(raw) {
@@ -64,16 +65,17 @@ function parseSmartPrice(raw) {
 }
 
 // Extract item code & price from a TikTok comment
-// - Ignores weights/heights/days like 50kg, 1m65, 365 ngày
-// - 1 letter + number (VD: A35, s29, D39k) ALWAYS uses the trailing number as price (sale override even in Đồng giá mode)
+// - Ignores weights/heights/days like 50kg, 1m65, m7, m68, 365 ngày
+// - 1 letter + number >= 10 (VD: A35, s29, D39k) ALWAYS uses the trailing number as price (sale override even in Đồng giá mode)
 // - Pure number (VD: 12, 65): uses flatPriceVnd when Đồng giá is ON, otherwise Mã = Giá
 function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
   const cleaned = String(commentText || "")
     .trim()
     .replace(/\b\d+\s*m\s*\d+\b/gi, " ")
+    .replace(/(?:^|[\s,.;:!?()\-+])m[4-9]\d?(?=$|[\s,.;:!?()\-+])/gi, " ")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|ký|ki|cm|mm|ngày|tháng|năm|tuổi|giờ|phút)\b/gi, " ");
 
-  // 1. Ưu tiên cú pháp 1 chữ cái + số (VD: A35, s29, D40k) => số phía sau là giá sale
+  // 1. Ưu tiên cú pháp 1 chữ cái + số >= 10 (VD: A35, s29, D40k) => số phía sau là giá sale
   const saleMatch = cleaned.match(
     /(?:^|[\s,.;:!?()\-+])([a-zA-ZđĐ])(\d+(?:[.,]\d+)?)(k?)(?=$|[\s,.;:!?()\-+])/
   );
@@ -84,7 +86,7 @@ function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
     const digitsOnly = numPart.replace(/[^0-9]/g, "");
     if (digitsOnly.length > 0 && digitsOnly.length <= 7) {
       const salePrice = parseSmartPrice(`${numPart}${kPart}`);
-      if (salePrice > 0) {
+      if (salePrice >= 10000) {
         return { code: `${letter}${numPart}`, price: salePrice, isSale: true };
       }
     }
@@ -134,6 +136,14 @@ function loadLocalAccounts() {
   }
 }
 
+function loadQuickBills() {
+  try {
+    return JSON.parse(localStorage.getItem(LS_QUICK_BILLS) || "{}");
+  } catch {
+    return {};
+  }
+}
+
 function loadFlatConfig() {
   try {
     const cfg = JSON.parse(localStorage.getItem(LS_FLAT_CONFIG) || "{}");
@@ -176,7 +186,8 @@ export default function TikTokLiveView({ user, showToast }) {
   const [manualCode, setManualCode] = useState("");
   const [manualPrice, setManualPrice] = useState("");
 
-  // Per-customer Quick Bill Modal state
+  // Per-customer Quick Bill Modal state (persisted per unique_id)
+  const [quickBillsMap, setQuickBillsMap] = useState(() => loadQuickBills());
   const [billModalUser, setBillModalUser] = useState(null); // { unique_id, nickname }
   const [billFlatQty, setBillFlatQty] = useState("");
   const [billFlatPrice, setBillFlatPrice] = useState(() => loadFlatConfig().priceInput || "59");
@@ -203,6 +214,12 @@ export default function TikTokLiveView({ user, showToast }) {
       localStorage.setItem(LS_FLAT_CONFIG, JSON.stringify(flatConfig));
     } catch {}
   }, [flatConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_QUICK_BILLS, JSON.stringify(quickBillsMap));
+    } catch {}
+  }, [quickBillsMap]);
 
   // Load from Supabase when logged in
   useEffect(() => {
@@ -643,12 +660,49 @@ export default function TikTokLiveView({ user, showToast }) {
     };
   }, [billFlatQty, billFlatPrice, billOtherRows, billDeposit, billShip, billIncludeShip]);
 
+  const persistCurrentQuickBill = useCallback(() => {
+    if (!billModalUser) return;
+    const key = normalizeUsername(billModalUser.unique_id);
+    const savedBill = {
+      flatQty: billFlatQty,
+      flatPrice: billFlatPrice,
+      otherRows: billOtherRows,
+      deposit: billDeposit,
+      ship: billShip,
+      includeShip: billIncludeShip,
+      totalQty: quickBillCalc.totalQty,
+      goodsTotal: quickBillCalc.goodsTotal,
+      finalTotal: quickBillCalc.finalTotal,
+      updatedAt: Date.now(),
+    };
+    setQuickBillsMap((prev) => ({ ...prev, [key]: savedBill }));
+
+    // Đồng bộ luôn số tiền cọc vào hồ sơ khách
+    saveDepositChange({
+      uniqueId: billModalUser.unique_id,
+      nickname: billModalUser.nickname,
+      amount: quickBillCalc.depositVnd,
+    });
+  }, [
+    billModalUser,
+    billFlatQty,
+    billFlatPrice,
+    billOtherRows,
+    billDeposit,
+    billShip,
+    billIncludeShip,
+    quickBillCalc,
+    saveDepositChange,
+  ]);
+
   const handleCopyQuickBill = useCallback(async () => {
     const c = quickBillCalc;
     if (c.totalQty === 0) {
       showToast("Nhập số lượng áo trước khi copy báo đơn.");
       return;
     }
+    persistCurrentQuickBill();
+
     const customerLabel = billModalUser
       ? `${billModalUser.nickname || `@${billModalUser.unique_id}`} (@${billModalUser.unique_id})`
       : "";
@@ -677,34 +731,46 @@ export default function TikTokLiveView({ user, showToast }) {
     }
     lines.push(`=> Tổng thanh toán: ${formatVnd(c.finalTotal)}`);
 
-    // Save deposit amount back to customer if edited
-    if (billModalUser && c.depositVnd > 0) {
-      saveDepositChange({
-        uniqueId: billModalUser.unique_id,
-        nickname: billModalUser.nickname,
-        amount: c.depositVnd,
-      });
-    }
-
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
-      showToast("Đã copy tin nhắn báo đơn!");
+      showToast("Đã lưu & copy tin nhắn báo đơn!");
     } catch {
-      showToast("Không copy được tự động.");
+      showToast("Đã lưu báo đơn (không copy được tự động).");
     }
-  }, [billModalUser, quickBillCalc, saveDepositChange, showToast]);
+  }, [billModalUser, persistCurrentQuickBill, quickBillCalc, showToast]);
 
   const openQuickBillForCustomer = useCallback(
     (d) => {
-      setBillModalUser({ unique_id: d.unique_id, nickname: d.nickname || d.unique_id });
-      setBillDeposit(d.deposit_amount > 0 ? String(Math.round(d.deposit_amount / 1000)) : "");
-      setBillFlatPrice(flatConfig.priceInput || "59");
-      setBillFlatQty("");
-      setBillOtherRows([{ id: Date.now(), qty: "", price: "" }]);
-      setBillShip("25");
-      setBillIncludeShip(true);
+      const key = normalizeUsername(d.unique_id);
+      const saved = quickBillsMap[key];
+      setBillModalUser({ unique_id: key, nickname: d.nickname || key });
+      if (saved) {
+        setBillFlatQty(saved.flatQty ?? "");
+        setBillFlatPrice(saved.flatPrice || flatConfig.priceInput || "59");
+        setBillOtherRows(
+          Array.isArray(saved.otherRows) && saved.otherRows.length > 0
+            ? saved.otherRows
+            : [{ id: Date.now(), qty: "", price: "" }]
+        );
+        setBillDeposit(
+          saved.deposit !== undefined && saved.deposit !== ""
+            ? saved.deposit
+            : d.deposit_amount > 0
+              ? String(Math.round(d.deposit_amount / 1000))
+              : ""
+        );
+        setBillShip(saved.ship ?? "25");
+        setBillIncludeShip(saved.includeShip !== undefined ? saved.includeShip : true);
+      } else {
+        setBillDeposit(d.deposit_amount > 0 ? String(Math.round(d.deposit_amount / 1000)) : "");
+        setBillFlatPrice(flatConfig.priceInput || "59");
+        setBillFlatQty("");
+        setBillOtherRows([{ id: Date.now(), qty: "", price: "" }]);
+        setBillShip("25");
+        setBillIncludeShip(true);
+      }
     },
-    [flatConfig.priceInput]
+    [flatConfig.priceInput, quickBillsMap]
   );
 
   const isLiveActive = status === "connected" || status === "connecting";
@@ -955,6 +1021,16 @@ export default function TikTokLiveView({ user, showToast }) {
                       </span>
                       <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
                     </div>
+
+                    {/* Saved Quick Bill Summary */}
+                    {quickBillsMap[d.unique_id]?.totalQty > 0 && (
+                      <div className="mt-1">
+                        <span className="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 text-xs font-bold text-amber-300">
+                          Báo đơn: {quickBillsMap[d.unique_id].totalQty} áo · Thanh toán{" "}
+                          {formatVnd(quickBillsMap[d.unique_id].finalTotal)}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Order total summary */}
                     {items.length > 0 && (
@@ -1459,13 +1535,26 @@ export default function TikTokLiveView({ user, showToast }) {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyQuickBill}
-              className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 cursor-pointer"
-            >
-              Copy tin nhắn báo đơn
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  persistCurrentQuickBill();
+                  setBillModalUser(null);
+                  showToast("Đã lưu báo đơn!");
+                }}
+                className="rounded-xl border border-slate-300 bg-white py-3 text-sm font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                Lưu báo đơn
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyQuickBill}
+                className="rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-700 cursor-pointer"
+              >
+                Lưu &amp; Copy
+              </button>
+            </div>
           </div>
         </div>
       )}
