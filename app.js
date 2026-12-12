@@ -687,18 +687,19 @@
     const fileName = `${fileNameBase}-thong-so.${ext}`;
     try {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.94));
+      if (!blob) throw new Error("Không tạo được tệp ảnh");
       const file = new File([blob], fileName, { type: mime });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: "Ảnh áo đã gắn thông số",
+          title: "Lưu ảnh áo",
         });
       } else {
-        showToast("Trình duyệt không hỗ trợ chia sẻ tệp, hãy dùng nút Tải ảnh xuống.");
+        handleDownloadImage();
       }
     } catch (err) {
       if (err && err.name !== "AbortError") {
-        showToast("Không thể chia sẻ ảnh, hãy thử nút Tải ảnh xuống.");
+        handleDownloadImage();
       }
     }
   }
@@ -706,17 +707,31 @@
   shareBtn.addEventListener("click", handleShareImage);
   mobileShareBtn.addEventListener("click", handleShareImage);
 
-  // Download
+  // Download directly to device using Blob URL (more reliable on iOS/Android than dataURL)
   function handleDownloadImage() {
     if (!loadedImage) return;
     const mime = formatSelect.value;
     const ext = mime === "image/png" ? "png" : "jpg";
-    const dataUrl = canvas.toDataURL(mime, 0.94);
-    const a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = `${fileNameBase}-thong-so.${ext}`;
-    a.click();
-    showToast(`Đã tải xuống ${fileNameBase}-thong-so.${ext}`);
+    const fileName = `${fileNameBase}-thong-so.${ext}`;
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          showToast("Không thể xuất ảnh, vui lòng thử lại.");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showToast(`Đã tải xuống ${fileName}`);
+      },
+      mime,
+      0.94
+    );
   }
 
   downloadBtn.addEventListener("click", handleDownloadImage);
