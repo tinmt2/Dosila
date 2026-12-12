@@ -63,11 +63,15 @@ function parseSmartPrice(raw) {
   return n < 1000 ? n * 1000 : n;
 }
 
-// Extract item code & price from a TikTok comment
+// Extract item code & price from a TikTok comment (ignore weights/heights/days like 50kg, 1m65, 365 ngày)
 function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
-  const text = String(commentText || "").trim();
+  const cleaned = String(commentText || "")
+    .trim()
+    .replace(/\b\d+\s*m\s*\d+\b/gi, " ")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|ký|ki|cm|mm|ngày|tháng|năm|tuổi|giờ|phút)\b/gi, " ");
+
   // Match numbers (avoid phone numbers >= 8 digits)
-  const matches = text.match(/\d+(?:[.,]\d+)?k?/gi) || [];
+  const matches = cleaned.match(/\d+(?:[.,]\d+)?k?/gi) || [];
   const validNumToken = matches.find((tok) => {
     const digitsOnly = tok.replace(/[^0-9]/g, "");
     return digitsOnly.length > 0 && digitsOnly.length <= 7;
@@ -144,7 +148,7 @@ export default function TikTokLiveView({ user, showToast }) {
   const [depositsMap, setDepositsMap] = useState(() => loadLocalDeposits());
   const [comments, setComments] = useState([]);
 
-  const [filter, setFilter] = useState("all"); // all | pending | paid
+  const [filter, setFilter] = useState("all"); // all | pending | paid | report
   const [search, setSearch] = useState("");
 
   // Order Detail / Note Modal state
@@ -537,7 +541,8 @@ export default function TikTokLiveView({ user, showToast }) {
     const allDeps = Object.values(depositsMap);
     const pendingCustomers = allDeps.filter((d) => getDepositStatus(d) === "pending").length;
     const paidCustomers = allDeps.filter((d) => getDepositStatus(d) === "deposited").length;
-    return { all: comments.length, pendingCustomers, paidCustomers };
+    const reportCustomers = allDeps.filter((d) => getOrderItems(d).length > 0).length;
+    return { all: comments.length, pendingCustomers, paidCustomers, reportCustomers };
   }, [comments, depositsMap]);
 
   const filteredComments = useMemo(() => {
@@ -562,6 +567,52 @@ export default function TikTokLiveView({ user, showToast }) {
       })
       .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
   }, [depositsMap, filter, search]);
+
+  const reportList = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return Object.values(depositsMap)
+      .filter((d) => getOrderItems(d).length > 0)
+      .filter((d) => {
+        if (!q) return true;
+        const itemsText = getOrderItems(d).map((i) => i.code).join(" ");
+        return `${d.unique_id} ${d.nickname} ${d.note || ""} ${itemsText}`
+          .toLowerCase()
+          .includes(q);
+      })
+      .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+  }, [depositsMap, search]);
+
+  const reportSummary = useMemo(() => {
+    let totalItems = 0;
+    let totalMoney = 0;
+    reportList.forEach((d) => {
+      totalItems += getOrderItems(d).length;
+      totalMoney += getOrderTotal(d);
+    });
+    return { customers: reportList.length, totalItems, totalMoney };
+  }, [reportList]);
+
+  const handleCopyAllBills = useCallback(async () => {
+    if (!reportList.length) {
+      showToast("Chưa có đơn nào để copy.");
+      return;
+    }
+    const blocks = reportList.map((d, idx) => {
+      const items = getOrderItems(d);
+      const total = getOrderTotal(d);
+      const st = getDepositStatus(d);
+      const stLabel = st === "deposited" ? "Đã cọc" : st === "pending" ? "Chờ cọc" : "Chưa cọc";
+      const codes = items.map((it) => `${it.code}(${formatShortVnd(it.price)})`).join(", ");
+      return `${idx + 1}. ${d.nickname || `@${d.unique_id}`} (@${d.unique_id}) [${stLabel}] — ${items.length} món: ${codes} => Tổng: ${formatVnd(total)}`;
+    });
+    const text = `TỔNG HỢP BÁO ĐƠN LIVE (${reportSummary.customers} khách · ${reportSummary.totalItems} món · ${formatVnd(reportSummary.totalMoney)})\n\n${blocks.join("\n")}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Đã copy danh sách ${reportSummary.customers} đơn!`);
+    } catch {
+      showToast("Không copy được tự động.");
+    }
+  }, [reportList, reportSummary, showToast]);
 
   const isLiveActive = status === "connected" || status === "connecting";
 
@@ -719,7 +770,7 @@ export default function TikTokLiveView({ user, showToast }) {
 
       {/* Filters & Search */}
       <div className="mb-3 space-y-2">
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-4 gap-1">
           {[
             { id: "all", label: `Tất cả (${counts.all})`, activeCls: "bg-blue-600 text-white" },
             {
@@ -732,12 +783,17 @@ export default function TikTokLiveView({ user, showToast }) {
               label: `Đã cọc (${counts.paidCustomers})`,
               activeCls: "bg-emerald-600 text-white",
             },
+            {
+              id: "report",
+              label: `Báo đơn (${counts.reportCustomers})`,
+              activeCls: "bg-slate-900 text-white",
+            },
           ].map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setFilter(p.id)}
-              className={`rounded-xl px-1.5 py-2 text-[11px] sm:text-xs font-bold transition cursor-pointer truncate ${
+              className={`rounded-xl px-1 py-2 text-[11px] sm:text-xs font-bold transition cursor-pointer truncate ${
                 filter === p.id
                   ? `${p.activeCls} shadow-xs`
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -769,8 +825,153 @@ export default function TikTokLiveView({ user, showToast }) {
         </div>
       </div>
 
-      {/* Comment Feed or Customer Lists (Chờ cọc / Đã cọc) */}
-      {filter === "pending" || filter === "paid" ? (
+      {/* Tab Báo đơn riêng */}
+      {filter === "report" ? (
+        <div className="space-y-2.5">
+          {/* Summary Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-900 px-3.5 py-3 text-white">
+            <div className="text-xs sm:text-sm">
+              <span className="font-bold">{reportSummary.customers} khách</span>
+              <span className="mx-1.5 opacity-50">·</span>
+              <span className="font-bold">{reportSummary.totalItems} món</span>
+              <span className="mx-1.5 opacity-50">·</span>
+              <span className="font-extrabold text-emerald-400">
+                Tổng {formatVnd(reportSummary.totalMoney)}
+              </span>
+            </div>
+            {reportList.length > 0 && (
+              <button
+                type="button"
+                onClick={handleCopyAllBills}
+                className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                Copy tất cả
+              </button>
+            )}
+          </div>
+
+          {reportList.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
+              Chưa có đơn nào. Bấm <strong>+ Chốt</strong> trên bình luận ở tab <strong>Tất cả</strong> để cộng món vào đơn cho khách.
+            </div>
+          ) : (
+            reportList.map((d) => {
+              const st = getDepositStatus(d);
+              const isPaid = st === "deposited";
+              const isPending = st === "pending";
+              const items = getOrderItems(d);
+              const total = getOrderTotal(d);
+              const deposited = Number(d.deposit_amount) || 0;
+              const remain = Math.max(0, total - deposited);
+
+              return (
+                <div
+                  key={d.unique_id}
+                  className={`rounded-2xl border border-l-4 p-3 space-y-2 ${
+                    isPaid
+                      ? "border-emerald-200 border-l-emerald-500 bg-emerald-50/60"
+                      : isPending
+                        ? "border-amber-200 border-l-amber-500 bg-amber-50/70"
+                        : "border-slate-200 border-l-blue-500 bg-white"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-1.5">
+                        <span className="text-[15px] font-semibold text-slate-900 break-words">
+                          {d.nickname || `@${d.unique_id}`}
+                        </span>
+                        <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
+                      </div>
+                      <span
+                        className={`mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          isPaid
+                            ? "bg-emerald-100 text-emerald-800"
+                            : isPending
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {isPaid ? "✓ Đã cọc · Hợp lệ" : isPending ? "Chờ cọc · Chưa hợp lệ" : "Chưa cọc"}
+                      </span>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div className="text-base font-extrabold text-blue-700">
+                        {formatVnd(total)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{items.length} món</div>
+                    </div>
+                  </div>
+
+                  {/* Item breakdown */}
+                  <div className="flex flex-wrap gap-1">
+                    {items.map((it, idx) => (
+                      <span
+                        key={it.id || idx}
+                        className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700"
+                      >
+                        Mã {it.code} · {formatShortVnd(it.price)}
+                      </span>
+                    ))}
+                  </div>
+
+                  {deposited > 0 && (
+                    <div className="text-xs font-semibold text-emerald-800">
+                      Đã cọc: {formatVnd(deposited)} · Còn lại: {formatVnd(remain)}
+                    </div>
+                  )}
+
+                  {d.note && (
+                    <div className="text-xs text-slate-600">Ghi chú: {d.note}</div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyBill(d)}
+                        className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer"
+                      >
+                        Copy báo đơn
+                      </button>
+                      {!isPaid && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            saveDepositChange({
+                              uniqueId: d.unique_id,
+                              nickname: d.nickname,
+                              depositStatus: "deposited",
+                            });
+                            showToast(`Đã xác nhận Đã cọc cho @${d.unique_id}`);
+                          }}
+                          className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                        >
+                          Tick Đã cọc
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailTarget({ ...d, deposit_status: st });
+                        setManualCode("");
+                        setManualPrice(
+                          flatConfig.enabled && flatPriceVnd > 0 ? String(flatPriceVnd / 1000) : ""
+                        );
+                      }}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer px-1"
+                    >
+                      Sửa đơn
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : filter === "pending" || filter === "paid" ? (
         <div className="space-y-2">
           {customerListByFilter.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
