@@ -7,7 +7,23 @@ export const APP_CONFIG = {
   SHOP_NAME: "Dosila — Shop Đồ Si Tuyển",
   SHOP_TAGLINE: "Mỗi mẫu chỉ có 1 chiếc duy nhất • Cập nhật theo kho thực tế",
   ZALO_PHONE: "0347931974",
+  // URL backend đọc TikTok Live sau khi deploy lên Render (VD: "https://dosila-tiktok-live.onrender.com")
+  TIKTOK_LIVE_SERVER_URL: "",
 };
+
+const LS_LIVE_SERVER = "dosila_tiktok_live_server_url";
+
+export function getLiveServerUrl() {
+  const saved = (localStorage.getItem(LS_LIVE_SERVER) || "").trim();
+  const fromCfg = (APP_CONFIG.TIKTOK_LIVE_SERVER_URL || "").trim();
+  return (saved || fromCfg).replace(/\/+$/, "");
+}
+
+export function saveLiveServerUrl(url) {
+  const clean = String(url || "").trim().replace(/\/+$/, "");
+  if (clean) localStorage.setItem(LS_LIVE_SERVER, clean);
+  else localStorage.removeItem(LS_LIVE_SERVER);
+}
 
 export const supabase = createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY);
 
@@ -230,4 +246,64 @@ export async function createExpenseRecord(payload) {
 export async function deleteExpenseRecord(id) {
   const { error } = await supabase.from("expenses").delete().eq("id", id);
   if (error) throw error;
+}
+
+// ==================== TIKTOK LIVE ACCOUNTS & DEPOSITS ====================
+export async function listLiveAccounts() {
+  const { data, error } = await supabase
+    .from("live_accounts")
+    .select("*")
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function saveLiveAccount(username, label = "") {
+  const clean = String(username || "").replace(/^@/, "").trim().toLowerCase();
+  if (!clean) throw new Error("Vui lòng nhập @username TikTok.");
+  const { data, error } = await supabase
+    .from("live_accounts")
+    .upsert(
+      { username: clean, label: String(label || "").trim() },
+      { onConflict: "user_id,username" }
+    )
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteLiveAccount(id) {
+  const { error } = await supabase.from("live_accounts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function listLiveDeposits() {
+  const { data, error } = await supabase
+    .from("live_deposits")
+    .select("*")
+    .order("updated_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function upsertLiveDeposit(payload) {
+  const clean = String(payload.unique_id || "").replace(/^@/, "").trim().toLowerCase();
+  if (!clean) throw new Error("Thiếu unique_id của khách.");
+  const row = {
+    unique_id: clean,
+    nickname: payload.nickname || clean,
+    is_deposited: Boolean(payload.is_deposited),
+    deposit_amount: parsePrice(payload.deposit_amount),
+    note: String(payload.note || "").trim(),
+    last_host_username: String(payload.last_host_username || "").replace(/^@/, "").trim().toLowerCase(),
+    updated_at: new Date().toISOString(),
+  };
+  const { data, error } = await supabase
+    .from("live_deposits")
+    .upsert(row, { onConflict: "user_id,unique_id" })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
 }

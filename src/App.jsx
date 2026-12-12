@@ -19,6 +19,7 @@ import AddPhotoButton from "./components/AddPhotoButton";
 import RevenueView from "./components/RevenueView";
 import InventoryView from "./components/InventoryView";
 import BatchesView from "./components/BatchesView";
+import TikTokLiveView from "./components/TikTokLiveView";
 import PhotoEditorView from "./components/PhotoEditorView";
 import PublicShopView from "./components/PublicShopView";
 import {
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { id: "revenue", label: "Tổng quan & Doanh thu", short: "Tổng quan" },
   { id: "inventory", label: "Kho hàng", short: "Kho hàng" },
   { id: "batches", label: "Kiện hàng & Nguồn", short: "Kiện hàng" },
+  { id: "live", label: "TikTok Live", short: "TikTok Live" },
 ];
 
 export default function App() {
@@ -473,6 +475,8 @@ function AdminApp() {
             batches={batches}
             onSelectProduct={setSelectedProduct}
           />
+        ) : activeTab === "live" ? (
+          <TikTokLiveView user={user} showToast={showToast} />
         ) : (
           <BatchesView
             batches={batches}
@@ -484,8 +488,8 @@ function AdminApp() {
         )}
       </div>
 
-      {/* Mobile Bottom Tabbar (3 core tabs) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-3 gap-1 border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md md:hidden">
+      {/* Mobile Bottom Tabbar (4 core tabs) */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 gap-1 border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md md:hidden">
         {NAV_ITEMS.map((item) => {
           const active = activeTab === item.id;
           return (
