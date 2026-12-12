@@ -20,12 +20,23 @@ create table if not exists public.live_deposits (
   unique_id text not null,                   -- @username của khách (viết thường, không có @)
   nickname text default '',                  -- Tên hiển thị gần nhất
   is_deposited boolean not null default false,
+  deposit_status text not null default 'none'
+    check (deposit_status in ('none', 'pending', 'deposited')), -- none: đang cmt | pending: chờ cọc | deposited: đã cọc
   deposit_amount bigint not null default 0,  -- Số tiền cọc (VNĐ, tùy chọn)
   note text default '',                      -- Ghi chú nhanh (SĐT, mã áo...)
   last_host_username text default '',        -- Nick shop mà khách vừa xem live
   updated_at timestamptz not null default now(),
   unique (user_id, unique_id)
 );
+
+-- Bổ sung cột deposit_status nếu bảng đã được tạo từ trước
+alter table public.live_deposits
+  add column if not exists deposit_status text not null default 'none'
+  check (deposit_status in ('none', 'pending', 'deposited'));
+
+update public.live_deposits
+set deposit_status = 'deposited'
+where is_deposited = true and deposit_status = 'none';
 
 -- Cấp quyền cho vai trò authenticated (bảo vệ bởi RLS)
 grant usage on schema public to anon, authenticated;

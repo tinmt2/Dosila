@@ -290,10 +290,13 @@ export async function listLiveDeposits() {
 export async function upsertLiveDeposit(payload) {
   const clean = String(payload.unique_id || "").replace(/^@/, "").trim().toLowerCase();
   if (!clean) throw new Error("Thiếu unique_id của khách.");
+  const depositStatus =
+    payload.deposit_status || (payload.is_deposited ? "deposited" : "none");
   const row = {
     unique_id: clean,
     nickname: payload.nickname || clean,
-    is_deposited: Boolean(payload.is_deposited),
+    is_deposited: depositStatus === "deposited",
+    deposit_status: depositStatus,
     deposit_amount: parsePrice(payload.deposit_amount),
     note: String(payload.note || "").trim(),
     last_host_username: String(payload.last_host_username || "").replace(/^@/, "").trim().toLowerCase(),
@@ -304,6 +307,19 @@ export async function upsertLiveDeposit(payload) {
     .upsert(row, { onConflict: "user_id,unique_id" })
     .select()
     .single();
-  if (error) throw error;
+  if (error) {
+    // Fallback nếu bảng chưa thêm cột deposit_status
+    if (String(error.message || "").includes("deposit_status")) {
+      const { deposit_status: _ignored, ...legacyRow } = row;
+      const retry = await supabase
+        .from("live_deposits")
+        .upsert(legacyRow, { onConflict: "user_id,unique_id" })
+        .select()
+        .single();
+      if (retry.error) throw retry.error;
+      return { ...retry.data, deposit_status: depositStatus };
+    }
+    throw error;
+  }
   return data;
 }

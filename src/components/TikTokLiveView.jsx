@@ -26,6 +26,14 @@ function formatTime(ts) {
   });
 }
 
+function getDepositStatus(dep) {
+  if (!dep) return "none";
+  if (dep.deposit_status === "pending" || dep.deposit_status === "deposited" || dep.deposit_status === "none") {
+    return dep.deposit_status;
+  }
+  return dep.is_deposited ? "deposited" : "none";
+}
+
 function loadLocalDeposits() {
   try {
     const arr = JSON.parse(localStorage.getItem(LS_DEPOSITS_FALLBACK) || "[]");
@@ -118,28 +126,36 @@ export default function TikTokLiveView({ user, showToast }) {
   const getDepositInfo = useCallback(
     (uniqueId) => {
       const key = normalizeUsername(uniqueId);
-      return (
-        depositsMap[key] || {
-          unique_id: key,
-          nickname: key,
-          is_deposited: false,
-          deposit_amount: 0,
-          note: "",
-        }
-      );
+      const existing = depositsMap[key];
+      if (existing) {
+        return {
+          ...existing,
+          deposit_status: getDepositStatus(existing),
+        };
+      }
+      return {
+        unique_id: key,
+        nickname: key,
+        is_deposited: false,
+        deposit_status: "none",
+        deposit_amount: 0,
+        note: "",
+      };
     },
     [depositsMap]
   );
 
   const saveDepositChange = useCallback(
-    async ({ uniqueId, nickname, isDeposited, amount, note }) => {
+    async ({ uniqueId, nickname, depositStatus, amount, note }) => {
       const key = normalizeUsername(uniqueId);
       if (!key) return;
       const prev = getDepositInfo(key);
+      const nextStatus = depositStatus || prev.deposit_status || "none";
       const next = {
         unique_id: key,
         nickname: nickname || prev.nickname || key,
-        is_deposited: typeof isDeposited === "boolean" ? isDeposited : prev.is_deposited,
+        deposit_status: nextStatus,
+        is_deposited: nextStatus === "deposited",
         deposit_amount: amount !== undefined ? parsePrice(amount) : prev.deposit_amount || 0,
         note: note !== undefined ? String(note).trim() : prev.note || "",
         last_host_username: connectedUsername || prev.last_host_username || "",
@@ -160,7 +176,10 @@ export default function TikTokLiveView({ user, showToast }) {
           const saved = await upsertLiveDeposit(next);
           supabaseReadyRef.current = true;
           if (saved) {
-            setDepositsMap((m) => ({ ...m, [key]: saved }));
+            setDepositsMap((m) => ({
+              ...m,
+              [key]: { ...saved, deposit_status: getDepositStatus(saved) },
+            }));
           }
         } catch (err) {
           console.warn("Lưu Supabase lỗi (đã lưu tạm trên máy):", err.message);
@@ -320,23 +339,29 @@ export default function TikTokLiveView({ user, showToast }) {
   }
 
   const counts = useMemo(() => {
-    let unpaid = 0;
+    let none = 0;
+    let pending = 0;
     let paid = 0;
     comments.forEach((c) => {
-      if (depositsMap[c.uniqueId]?.is_deposited) paid++;
-      else unpaid++;
+      const st = getDepositStatus(depositsMap[c.uniqueId]);
+      if (st === "deposited") paid++;
+      else if (st === "pending") pending++;
+      else none++;
     });
-    const customers = Object.values(depositsMap).filter((d) => d.is_deposited).length;
-    return { all: comments.length, unpaid, paid, customers };
+    const allDeps = Object.values(depositsMap);
+    const pendingCustomers = allDeps.filter((d) => getDepositStatus(d) === "pending").length;
+    const paidCustomers = allDeps.filter((d) => getDepositStatus(d) === "deposited").length;
+    return { all: comments.length, none, pending, paid, pendingCustomers, paidCustomers };
   }, [comments, depositsMap]);
 
   const filteredComments = useMemo(() => {
     const q = search.trim().toLowerCase();
     return comments.filter((c) => {
       const dep = depositsMap[c.uniqueId];
-      const isPaid = Boolean(dep?.is_deposited);
-      if (filter === "paid" && !isPaid) return false;
-      if (filter === "unpaid" && isPaid) return false;
+      const st = getDepositStatus(dep);
+      if (filter === "paid" && st !== "deposited") return false;
+      if (filter === "pending" && st !== "pending") return false;
+      if (filter === "none" && st !== "none") return false;
       if (q) {
         const hay = `${c.uniqueId} ${c.nickname} ${c.comment} ${dep?.note || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -345,16 +370,18 @@ export default function TikTokLiveView({ user, showToast }) {
     });
   }, [comments, depositsMap, filter, search]);
 
-  const depositedCustomers = useMemo(() => {
+  const customerListByFilter = useMemo(() => {
+    if (filter !== "pending_customers" && filter !== "paid_customers") return [];
+    const targetStatus = filter === "pending_customers" ? "pending" : "deposited";
     const q = search.trim().toLowerCase();
     return Object.values(depositsMap)
-      .filter((d) => d.is_deposited)
+      .filter((d) => getDepositStatus(d) === targetStatus)
       .filter((d) => {
         if (!q) return true;
         return `${d.unique_id} ${d.nickname} ${d.note || ""}`.toLowerCase().includes(q);
       })
       .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
-  }, [depositsMap, search]);
+  }, [depositsMap, filter, search]);
 
   const isLiveActive = status === "connected" || status === "connecting";
 
@@ -471,10 +498,12 @@ export default function TikTokLiveView({ user, showToast }) {
       <div className="mb-3 space-y-2">
         <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           {[
-            { id: "all", label: `Tất cả (${counts.all})` },
-            { id: "unpaid", label: `Chưa cọc (${counts.unpaid})` },
-            { id: "paid", label: `Đã cọc (${counts.paid})` },
-            { id: "customers", label: `Khách cọc (${counts.customers})` },
+            { id: "all", label: `Tất cả (${counts.all})`, activeCls: "bg-blue-600 text-white" },
+            { id: "pending", label: `Chờ cọc (${counts.pending})`, activeCls: "bg-amber-500 text-white" },
+            { id: "paid", label: `Đã cọc (${counts.paid})`, activeCls: "bg-emerald-600 text-white" },
+            { id: "none", label: `Đang cmt (${counts.none})`, activeCls: "bg-slate-700 text-white" },
+            { id: "pending_customers", label: `DS Chờ cọc (${counts.pendingCustomers})`, activeCls: "bg-amber-600 text-white" },
+            { id: "paid_customers", label: `DS Đã cọc (${counts.paidCustomers})`, activeCls: "bg-emerald-700 text-white" },
           ].map((p) => (
             <button
               key={p.id}
@@ -482,7 +511,7 @@ export default function TikTokLiveView({ user, showToast }) {
               onClick={() => setFilter(p.id)}
               className={`rounded-full px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 filter === p.id
-                  ? "bg-blue-600 text-white shadow-xs"
+                  ? `${p.activeCls} shadow-xs`
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -503,7 +532,7 @@ export default function TikTokLiveView({ user, showToast }) {
             type="button"
             onClick={() => {
               setComments([]);
-              showToast("Đã dọn màn hình (danh sách Đã cọc vẫn giữ nguyên).");
+              showToast("Đã dọn màn hình (danh sách Chờ cọc & Đã cọc vẫn giữ nguyên).");
             }}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
           >
@@ -512,63 +541,121 @@ export default function TikTokLiveView({ user, showToast }) {
         </div>
       </div>
 
-      {/* Comment Feed or Deposited Customers List */}
-      {filter === "customers" ? (
+      {/* Comment Feed or Customer Lists (DS Chờ cọc / DS Đã cọc) */}
+      {filter === "pending_customers" || filter === "paid_customers" ? (
         <div className="space-y-2">
-          {depositedCustomers.length === 0 ? (
+          {customerListByFilter.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
-              Chưa có khách nào được tick <strong>Đã cọc</strong>.
+              {filter === "pending_customers" ? (
+                <>Chưa có khách nào đang <strong>Chờ cọc</strong>.</>
+              ) : (
+                <>Chưa có khách nào được tick <strong>Đã cọc</strong>.</>
+              )}
             </div>
           ) : (
-            depositedCustomers.map((d) => (
-              <div
-                key={d.unique_id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50/70 px-3.5 py-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-1.5">
-                    <span className="text-[15px] font-semibold text-slate-900 break-words">
-                      {d.nickname || `@${d.unique_id}`}
-                    </span>
-                    <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
+            customerListByFilter.map((d) => {
+              const st = getDepositStatus(d);
+              const isPending = st === "pending";
+              const isPaid = st === "deposited";
+              return (
+                <div
+                  key={d.unique_id}
+                  className={`flex items-center justify-between gap-2.5 rounded-2xl border border-l-4 px-3 py-2.5 ${
+                    isPaid
+                      ? "border-emerald-200 border-l-emerald-500 bg-emerald-50/70"
+                      : "border-amber-200 border-l-amber-500 bg-amber-50/75"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-1.5">
+                      <span className="text-[15px] font-semibold text-slate-900 break-words">
+                        {d.nickname || `@${d.unique_id}`}
+                      </span>
+                      <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
+                    </div>
+                    <div
+                      className={`mt-0.5 text-xs font-semibold ${
+                        isPaid ? "text-emerald-800" : "text-amber-800"
+                      }`}
+                    >
+                      {isPaid
+                        ? d.deposit_amount > 0
+                          ? `Đã cọc · ${formatVnd(d.deposit_amount)}`
+                          : "Đã cọc · Đơn hợp lệ"
+                        : "Chờ cọc · Đơn chưa hợp lệ"}
+                      {d.last_host_username ? ` · Live @${d.last_host_username}` : ""}
+                    </div>
+                    {d.note && (
+                      <div
+                        className={`mt-1 text-xs ${
+                          isPaid ? "text-emerald-700" : "text-amber-800"
+                        }`}
+                      >
+                        Ghi chú: {d.note}
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-0.5 text-xs font-semibold text-emerald-800">
-                    {d.deposit_amount > 0 ? formatVnd(d.deposit_amount) : "Đã cọc"}
-                    {d.last_host_username ? ` · Live @${d.last_host_username}` : ""}
-                  </div>
-                  {d.note && (
-                    <div className="mt-1 text-xs text-emerald-700">Ghi chú: {d.note}</div>
-                  )}
-                </div>
 
-                <div className="flex flex-col items-end gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      saveDepositChange({
-                        uniqueId: d.unique_id,
-                        nickname: d.nickname,
-                        isDeposited: false,
-                      });
-                      showToast(`Đã bỏ tick cọc @${d.unique_id}`);
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs cursor-pointer"
-                  >
-                    <span className="grid h-4 w-4 place-items-center rounded bg-white/20 text-[11px]">
-                      ✓
-                    </span>
-                    <span>Đã cọc</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNoteTarget(d)}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    Sửa ghi chú
-                  </button>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = isPending ? "none" : "pending";
+                          saveDepositChange({
+                            uniqueId: d.unique_id,
+                            nickname: d.nickname,
+                            depositStatus: next,
+                          });
+                          showToast(
+                            next === "pending"
+                              ? `Chuyển @${d.unique_id} sang Chờ cọc`
+                              : `Đã bỏ Chờ cọc @${d.unique_id}`
+                          );
+                        }}
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isPending
+                            ? "border-amber-500 bg-amber-500 text-white"
+                            : "border-amber-300 bg-white text-amber-700 hover:bg-amber-50"
+                        }`}
+                      >
+                        Chờ cọc
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = isPaid ? "none" : "deposited";
+                          saveDepositChange({
+                            uniqueId: d.unique_id,
+                            nickname: d.nickname,
+                            depositStatus: next,
+                          });
+                          showToast(
+                            next === "deposited"
+                              ? `Đã tick Đã cọc cho @${d.unique_id}`
+                              : `Đã bỏ Đã cọc @${d.unique_id}`
+                          );
+                        }}
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isPaid
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"
+                        }`}
+                      >
+                        {isPaid ? "✓ Đã cọc" : "Đã cọc"}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNoteTarget({ ...d, deposit_status: st })}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                    >
+                      Sửa ghi chú
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (
@@ -586,17 +673,21 @@ export default function TikTokLiveView({ user, showToast }) {
           ) : (
             filteredComments.map((c) => {
               const dep = getDepositInfo(c.uniqueId);
-              const isPaid = Boolean(dep.is_deposited);
+              const st = dep.deposit_status;
+              const isPaid = st === "deposited";
+              const isPending = st === "pending";
               const amtLabel =
                 dep.deposit_amount > 0 ? ` · ${formatShortVnd(dep.deposit_amount)}` : "";
 
               return (
                 <div
                   key={c.id}
-                  className={`flex items-center justify-between gap-3 rounded-2xl border border-l-4 px-3.5 py-3 transition ${
+                  className={`flex items-start justify-between gap-2.5 rounded-2xl border border-l-4 px-3 py-2.5 transition ${
                     isPaid
                       ? "border-emerald-200 border-l-emerald-500 bg-emerald-50/75"
-                      : "border-slate-200 border-l-slate-300 bg-white"
+                      : isPending
+                        ? "border-amber-200 border-l-amber-500 bg-amber-50/80"
+                        : "border-slate-200 border-l-slate-300 bg-white"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
@@ -612,42 +703,71 @@ export default function TikTokLiveView({ user, showToast }) {
                     <div className="mt-1 text-sm text-slate-800 break-words leading-snug">
                       {c.comment}
                     </div>
+                    {isPending && (
+                      <div className="mt-1 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                        Chờ cọc · Đơn chưa hợp lệ
+                      </div>
+                    )}
                     {dep.note && (
-                      <div className="mt-1 text-xs font-medium text-emerald-700">
+                      <div
+                        className={`mt-1 text-xs font-medium ${
+                          isPaid ? "text-emerald-700" : isPending ? "text-amber-800" : "text-slate-600"
+                        }`}
+                      >
                         Ghi chú: {dep.note}
                       </div>
                     )}
                   </div>
 
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextPaid = !isPaid;
-                        saveDepositChange({
-                          uniqueId: c.uniqueId,
-                          nickname: c.nickname,
-                          isDeposited: nextPaid,
-                        });
-                        showToast(
-                          nextPaid ? `Đã tick cọc cho @${c.uniqueId}` : `Đã bỏ tick cọc @${c.uniqueId}`
-                        );
-                      }}
-                      className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
-                        isPaid
-                          ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
-                          : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      <span
-                        className={`grid h-4 w-4 place-items-center rounded border text-[11px] ${
-                          isPaid ? "border-white/50 bg-white/20" : "border-slate-400 bg-white"
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = isPending ? "none" : "pending";
+                          saveDepositChange({
+                            uniqueId: c.uniqueId,
+                            nickname: c.nickname,
+                            depositStatus: next,
+                          });
+                          showToast(
+                            next === "pending"
+                              ? `Đã đánh dấu Chờ cọc @${c.uniqueId}`
+                              : `Đã bỏ Chờ cọc @${c.uniqueId}`
+                          );
+                        }}
+                        className={`min-h-[34px] rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isPending
+                            ? "border-amber-500 bg-amber-500 text-white shadow-xs"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700"
                         }`}
                       >
-                        {isPaid ? "✓" : ""}
-                      </span>
-                      <span>{isPaid ? `Đã cọc${amtLabel}` : "Chưa cọc"}</span>
-                    </button>
+                        Chờ cọc
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = isPaid ? "none" : "deposited";
+                          saveDepositChange({
+                            uniqueId: c.uniqueId,
+                            nickname: c.nickname,
+                            depositStatus: next,
+                          });
+                          showToast(
+                            next === "deposited"
+                              ? `Đã tick Đã cọc cho @${c.uniqueId}`
+                              : `Đã bỏ Đã cọc @${c.uniqueId}`
+                          );
+                        }}
+                        className={`min-h-[34px] rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isPaid
+                            ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                        }`}
+                      >
+                        {isPaid ? `✓ Đã cọc${amtLabel}` : "Đã cọc"}
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -655,6 +775,7 @@ export default function TikTokLiveView({ user, showToast }) {
                           ...dep,
                           unique_id: c.uniqueId,
                           nickname: c.nickname || dep.nickname,
+                          deposit_status: st,
                         })
                       }
                       className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
@@ -669,7 +790,7 @@ export default function TikTokLiveView({ user, showToast }) {
         </div>
       )}
 
-      {/* Note & Deposit Amount Modal */}
+      {/* Note & Deposit Status Modal */}
       {noteTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -679,8 +800,9 @@ export default function TikTokLiveView({ user, showToast }) {
         >
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                Ghi chú cọc: @{noteTarget.unique_id}
+              <h3 className="text-base font-bold text-slate-900">
+                {noteTarget.nickname || `@${noteTarget.unique_id}`}{" "}
+                <span className="text-xs font-normal text-slate-400">@{noteTarget.unique_id}</span>
               </h3>
               <button
                 type="button"
@@ -697,25 +819,48 @@ export default function TikTokLiveView({ user, showToast }) {
                 await saveDepositChange({
                   uniqueId: noteTarget.unique_id,
                   nickname: noteTarget.nickname,
-                  isDeposited: noteTarget.is_deposited,
+                  depositStatus: noteTarget.deposit_status || "none",
                   amount: noteTarget.deposit_amount,
                   note: noteTarget.note,
                 });
                 setNoteTarget(null);
-                showToast("Đã lưu thông tin cọc.");
+                showToast("Đã lưu thông tin khách.");
               }}
             >
-              <label className="flex items-center gap-2.5 text-sm font-bold text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(noteTarget.is_deposited)}
-                  onChange={(e) =>
-                    setNoteTarget((prev) => ({ ...prev, is_deposited: e.target.checked }))
-                  }
-                  className="h-5 w-5 accent-emerald-600"
-                />
-                <span>Đã cọc</span>
-              </label>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                  Trạng thái khách
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: "none", label: "Đang cmt", cls: "border-slate-700 bg-slate-700 text-white" },
+                    { id: "pending", label: "Chờ cọc", cls: "border-amber-500 bg-amber-500 text-white" },
+                    { id: "deposited", label: "Đã cọc", cls: "border-emerald-600 bg-emerald-600 text-white" },
+                  ].map((opt) => {
+                    const active = (noteTarget.deposit_status || "none") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setNoteTarget((prev) => ({
+                            ...prev,
+                            deposit_status: opt.id,
+                            is_deposited: opt.id === "deposited",
+                          }))
+                        }
+                        className={`rounded-xl border py-2 text-xs font-bold transition cursor-pointer ${
+                          active
+                            ? opt.cls
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
@@ -749,7 +894,7 @@ export default function TikTokLiveView({ user, showToast }) {
                 type="submit"
                 className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 cursor-pointer"
               >
-                Lưu thông tin cọc
+                Lưu thông tin
               </button>
             </form>
           </div>
