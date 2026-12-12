@@ -173,6 +173,10 @@
         downloadBtn.disabled = false;
         mobileShareBtn.disabled = false;
         mobileDownloadBtn.disabled = false;
+        const saveCloudBtn = document.getElementById("saveToCloudBtn");
+        const mobileSaveCloudBtn = document.getElementById("mobileSaveCloudBtn");
+        if (saveCloudBtn) saveCloudBtn.disabled = false;
+        if (mobileSaveCloudBtn) mobileSaveCloudBtn.disabled = false;
 
         resetPositions();
         if (window.matchMedia("(max-width: 900px)").matches) {
@@ -748,4 +752,16 @@
       showToast("Trình duyệt không hỗ trợ sao chép trực tiếp, hãy dùng nút Tải ảnh xuống.");
     }
   });
+  // Expose clean editor API for shop-ui.js
+  window.DosilaEditor = {
+    getCanvas: () => canvas,
+    hasImage: () => Boolean(loadedImage),
+    getFields: () => ({
+      length_cm: lengthInput.value.trim(),
+      width_cm: widthInput.value.trim(),
+      sell_price: priceInput.value.trim(),
+      note: noteInput.value.trim(),
+    }),
+    showToast,
+  };
 })();
