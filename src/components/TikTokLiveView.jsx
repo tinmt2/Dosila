@@ -63,14 +63,34 @@ function parseSmartPrice(raw) {
   return n < 1000 ? n * 1000 : n;
 }
 
-// Extract item code & price from a TikTok comment (ignore weights/heights/days like 50kg, 1m65, 365 ngày)
+// Extract item code & price from a TikTok comment
+// - Ignores weights/heights/days like 50kg, 1m65, 365 ngày
+// - 1 letter + number (VD: A35, s29, D39k) ALWAYS uses the trailing number as price (sale override even in Đồng giá mode)
+// - Pure number (VD: 12, 65): uses flatPriceVnd when Đồng giá is ON, otherwise Mã = Giá
 function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
   const cleaned = String(commentText || "")
     .trim()
     .replace(/\b\d+\s*m\s*\d+\b/gi, " ")
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|ký|ki|cm|mm|ngày|tháng|năm|tuổi|giờ|phút)\b/gi, " ");
 
-  // Match numbers (avoid phone numbers >= 8 digits)
+  // 1. Ưu tiên cú pháp 1 chữ cái + số (VD: A35, s29, D40k) => số phía sau là giá sale
+  const saleMatch = cleaned.match(
+    /(?:^|[\s,.;:!?()\-+])([a-zA-ZđĐ])(\d+(?:[.,]\d+)?)(k?)(?=$|[\s,.;:!?()\-+])/
+  );
+  if (saleMatch) {
+    const letter = saleMatch[1].toUpperCase();
+    const numPart = saleMatch[2];
+    const kPart = saleMatch[3] || "";
+    const digitsOnly = numPart.replace(/[^0-9]/g, "");
+    if (digitsOnly.length > 0 && digitsOnly.length <= 7) {
+      const salePrice = parseSmartPrice(`${numPart}${kPart}`);
+      if (salePrice > 0) {
+        return { code: `${letter}${numPart}`, price: salePrice, isSale: true };
+      }
+    }
+  }
+
+  // 2. Bắt số thường (tránh SĐT >= 8 chữ số)
   const matches = cleaned.match(/\d+(?:[.,]\d+)?k?/gi) || [];
   const validNumToken = matches.find((tok) => {
     const digitsOnly = tok.replace(/[^0-9]/g, "");
@@ -80,17 +100,17 @@ function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
   if (flatEnabled && flatPriceVnd > 0) {
     if (validNumToken) {
       const code = validNumToken.replace(/k$/i, "");
-      return { code, price: flatPriceVnd };
+      return { code, price: flatPriceVnd, isSale: false };
     }
-    return { code: "", price: flatPriceVnd };
+    return { code: "", price: flatPriceVnd, isSale: false };
   }
 
-  // Default mode: Mã = Giá (VD: 65 -> 65k)
+  // Chế độ mặc định: Mã = Giá (VD: 65 -> 65k)
   if (!validNumToken) return null;
   const price = parseSmartPrice(validNumToken);
   if (!price) return null;
   const code = validNumToken.replace(/k$/i, "");
-  return { code, price };
+  return { code, price, isSale: false };
 }
 
 function loadLocalDeposits() {
@@ -762,7 +782,7 @@ export default function TikTokLiveView({ user, showToast }) {
           </button>
 
           {flatConfig.enabled && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <input
                 type="text"
                 inputMode="numeric"
@@ -775,6 +795,9 @@ export default function TikTokLiveView({ user, showToast }) {
               />
               <span className="text-xs font-bold text-violet-700 whitespace-nowrap">
                 = {formatVnd(flatPriceVnd)}
+              </span>
+              <span className="w-full text-[11px] text-slate-400">
+                Cmt số → {formatShortVnd(flatPriceVnd)} · Cmt 1 chữ + số (VD: A35) → tính giá sale 35k
               </span>
             </div>
           )}
@@ -1243,14 +1266,18 @@ export default function TikTokLiveView({ user, showToast }) {
                         className={`min-h-[34px] rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                           isThisCommentClaimed
                             ? "border-blue-600 bg-blue-600 text-white shadow-xs"
-                            : "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                            : detected?.isSale
+                              ? "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                              : "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
                         }`}
                       >
                         {isThisCommentClaimed
                           ? "✓ Đã chốt"
-                          : detected?.price
-                            ? `+ Chốt ${formatShortVnd(detected.price)}`
-                            : "+ Chốt"}
+                          : detected?.isSale
+                            ? `+ Sale ${formatShortVnd(detected.price)}`
+                            : detected?.price
+                              ? `+ Chốt ${formatShortVnd(detected.price)}`
+                              : "+ Chốt"}
                       </button>
 
                       <button
