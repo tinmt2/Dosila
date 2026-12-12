@@ -2442,3 +2442,40 @@ body {
     border-radius: 15px;
   }
 }
+
+
+/* Minimalist Typographic Monogram & Clean Iconless Tabbar */
+.brand-monogram {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0f172a 0%, #2563eb 100%);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+}
+
+@media (max-width: 900px) {
+  .tabbar-item {
+    padding: 10px 4px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .tabbar-item.active {
+    color: var(--primary);
+    font-weight: 700;
+    background: #eff6ff;
+    border-radius: 10px;
+  }
+
+  .app-tabbar {
+    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+}

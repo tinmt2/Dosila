@@ -171,10 +171,10 @@
         <div class="spec-box"><span>Chiều dài</span><strong>${escapeHtml(item.length_cm ? item.length_cm + " cm" : "Đang cập nhật")}</strong></div>
         <div class="spec-box"><span>Chiều rộng</span><strong>${escapeHtml(item.width_cm ? item.width_cm + " cm" : "Đang cập nhật")}</strong></div>
       </div>
-      ${item.note ? `<p class="detail-note">📝 ${escapeHtml(item.note)}</p>` : ""}
+      ${item.note ? `<p class="detail-note">${escapeHtml(item.note)}</p>` : ""}
       <div class="cta-stack">
-        <button type="button" class="btn-full btn-zalo-full" id="contactZaloItemBtn">💬 Liên hệ Zalo hỏi mẫu này</button>
-        <button type="button" class="btn-full btn-outline" id="copyItemInfoBtn">📋 Sao chép mã áo (${escapeHtml(item.code)})</button>
+        <button type="button" class="btn-full btn-zalo-full" id="contactZaloItemBtn">Liên hệ Zalo hỏi mẫu này</button>
+        <button type="button" class="btn-full btn-outline" id="copyItemInfoBtn">Sao chép mã áo (${escapeHtml(item.code)})</button>
       </div>
     `;
 

@@ -18,7 +18,7 @@
     <!-- ==================== LEFT SIDEBAR (Desktop) ==================== -->
     <aside class="admin-sidebar">
       <div class="sidebar-brand">
-        <div class="brand-icon">👕</div>
+        <div class="brand-monogram">D</div>
         <div>
           <h1>Dosila <span class="brand-tag">Admin</span></h1>
           <p class="subtitle">Quản lý kho đồ si</p>
@@ -28,19 +28,17 @@
       <!-- Single Split/Dropdown Button: Thêm áo (Chụp ảnh / Tải ảnh) -->
       <div class="add-photo-menu-wrap" data-photo-menu>
         <button type="button" class="btn btn-primary btn-add-main" data-photo-menu-toggle>
-          <span>✨ + Thêm áo mới</span>
+          <span>+ Thêm áo mới</span>
           <span class="caret">▾</span>
         </button>
         <div class="photo-dropdown hidden" data-photo-dropdown>
           <label class="photo-dropdown-item" for="cameraInput">
-            <span class="pdi-icon">📷</span>
             <div>
               <strong>Chụp ảnh trực tiếp</strong>
               <span>Mở camera chụp áo ngay</span>
             </div>
           </label>
           <label class="photo-dropdown-item" for="imageInput">
-            <span class="pdi-icon">🖼️</span>
             <div>
               <strong>Tải ảnh từ máy</strong>
               <span>JPG, PNG, WebP, HEIC</span>
@@ -51,22 +49,22 @@
 
       <nav class="sidebar-nav" aria-label="Menu quản lý">
         <button type="button" class="nav-tab active" data-tab="revenue">
-          <span class="nav-ico">📊</span><span>Tổng quan &amp; Doanh thu</span>
+          <span>Tổng quan &amp; Doanh thu</span>
         </button>
         <button type="button" class="nav-tab" data-tab="inventory">
-          <span class="nav-ico">👕</span><span>Kho hàng</span>
+          <span>Kho hàng</span>
         </button>
         <button type="button" class="nav-tab" data-tab="batches">
-          <span class="nav-ico">📦</span><span>Kiện hàng &amp; Nguồn</span>
+          <span>Kiện hàng &amp; Nguồn</span>
         </button>
         <button type="button" class="nav-tab" data-tab="editor">
-          <span class="nav-ico">🎨</span><span>Chỉnh sửa ảnh</span>
+          <span>Chỉnh sửa ảnh</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
         <a class="sidebar-link" href="shop.html" target="_blank" rel="noopener">
-          <span>🌐</span><span>Trang khách xem</span><span style="margin-left:auto;opacity:0.5">↗</span>
+          <span>Trang khách xem</span><span style="margin-left:auto;opacity:0.5">↗</span>
         </a>
         <button id="accountBtn" class="sidebar-account" title="Tài khoản &amp; Kết nối Supabase">
           <span id="accountDot" class="status-dot offline"></span>
@@ -80,14 +78,14 @@
       <!-- Top Header (Mobile + Contextual Editor Toolbar on Desktop) -->
       <header class="topbar">
         <div class="brand mobile-only-brand">
-          <div class="brand-icon">👕</div>
+          <div class="brand-monogram">D</div>
           <div>
             <h1>Dosila <span class="brand-tag">Admin</span></h1>
           </div>
         </div>
 
         <div class="topbar-page-title desktop-only-title" id="topbarTitle">
-          📊 Tổng quan &amp; Doanh thu
+          Tổng quan &amp; Doanh thu
         </div>
 
         <div class="topbar-right">
@@ -95,33 +93,31 @@
           <div class="topbar-actions editor-only-actions">
             <div class="add-photo-menu-wrap compact-menu" data-photo-menu>
               <button type="button" class="btn btn-secondary btn-add-compact" data-photo-menu-toggle>
-                <span>📷 Đổi ảnh</span><span class="caret">▾</span>
+                <span>Đổi ảnh</span><span class="caret">▾</span>
               </button>
               <div class="photo-dropdown photo-dropdown-right hidden" data-photo-dropdown>
                 <label class="photo-dropdown-item" for="cameraInput">
-                  <span class="pdi-icon">📷</span>
                   <div><strong>Chụp ảnh mới</strong></div>
                 </label>
                 <label class="photo-dropdown-item" for="imageInput">
-                  <span class="pdi-icon">🖼️</span>
                   <div><strong>Tải ảnh từ máy</strong></div>
                 </label>
               </div>
             </div>
             <button id="resetPosBtn" class="btn btn-ghost btn-reset-top" disabled title="Đưa các nhãn về vị trí mặc định">
-              <span>↺</span><span class="btn-label-desktop">Đặt lại</span>
+              <span>Đặt lại</span>
             </button>
             <button id="copyBtn" class="btn btn-secondary desktop-only-action" disabled title="Sao chép ảnh để dán vào Zalo / Facebook">
-              📋 Sao chép
+              Sao chép
             </button>
             <button id="shareBtn" class="btn btn-secondary desktop-only-action hidden" disabled title="Chia sẻ hoặc lưu vào Thư viện ảnh">
-              📤 Chia sẻ
+              Chia sẻ
             </button>
             <button id="downloadBtn" class="btn btn-secondary desktop-only-action" disabled>
-              ⬇ Tải ảnh
+              Tải ảnh
             </button>
             <button id="saveToCloudBtn" class="btn btn-primary desktop-only-action" disabled title="Lưu ảnh &amp; thông số vào Kho hàng">
-              ☁️ Lưu vào kho
+              Lưu vào kho
             </button>
           </div>
 
@@ -132,14 +128,12 @@
             </button>
             <div class="photo-dropdown photo-dropdown-right hidden" data-photo-dropdown>
               <label class="photo-dropdown-item" for="cameraInput">
-                <span class="pdi-icon">📷</span>
                 <div>
                   <strong>Chụp ảnh trực tiếp</strong>
                   <span>Mở camera chụp áo</span>
                 </div>
               </label>
               <label class="photo-dropdown-item" for="imageInput">
-                <span class="pdi-icon">🖼️</span>
                 <div>
                   <strong>Tải ảnh từ máy</strong>
                   <span>Chọn từ thư viện</span>
@@ -151,7 +145,7 @@
           <!-- Mobile Account Button -->
           <button id="mobileAccountBtn" class="btn btn-ghost btn-account mobile-only-account" title="Tài khoản chủ shop">
             <span id="mobileAccountDot" class="status-dot offline"></span>
-            <span>👤</span>
+            <span>Tài khoản</span>
           </button>
         </div>
       </header>
@@ -161,17 +155,16 @@
         <div class="page-container">
           <div class="page-header">
             <div>
-              <h2>📊 Tổng quan &amp; Doanh thu</h2>
+              <h2>Tổng quan &amp; Doanh thu</h2>
               <p class="page-sub">Theo dõi tình hình bán hàng, tồn kho và lãi ròng của shop</p>
             </div>
             <div class="header-btn-group">
-              <a class="btn btn-secondary" href="shop.html" target="_blank" rel="noopener">🌐 Trang khách</a>
+              <a class="btn btn-secondary" href="shop.html" target="_blank" rel="noopener">Trang khách</a>
               <button type="button" class="btn btn-secondary" id="openExpenseBtn">+ Ghi chi phí</button>
             </div>
           </div>
 
           <div id="revAuthPrompt" class="auth-gate-card hidden">
-            <div class="empty-icon">🔐</div>
             <h3>Đăng nhập để quản lý Dosila</h3>
             <p>Đăng nhập tài khoản chủ shop để xem doanh thu, quản lý kho áo và kiện hàng.</p>
             <button type="button" class="btn btn-primary btn-lg open-auth-btn">Đăng nhập chủ shop</button>
@@ -187,34 +180,22 @@
 
             <div class="kpi-grid">
               <div class="kpi-card kpi-blue">
-                <div class="kpi-top">
-                  <span class="kpi-label">Doanh thu</span>
-                  <span class="kpi-icon-badge">💰</span>
-                </div>
+                <span class="kpi-label">Doanh thu</span>
                 <strong class="kpi-value" id="kpiRevenue">0đ</strong>
                 <span class="kpi-sub" id="kpiOrderCount">0 đơn hoàn thành</span>
               </div>
               <div class="kpi-card kpi-slate">
-                <div class="kpi-top">
-                  <span class="kpi-label">Tiền vốn hàng bán</span>
-                  <span class="kpi-icon-badge">🏷️</span>
-                </div>
+                <span class="kpi-label">Tiền vốn hàng bán</span>
                 <strong class="kpi-value" id="kpiCogs">0đ</strong>
                 <span class="kpi-sub" id="kpiStockValue">Tồn kho: 0đ</span>
               </div>
               <div class="kpi-card kpi-amber">
-                <div class="kpi-top">
-                  <span class="kpi-label">Chi phí khác</span>
-                  <span class="kpi-icon-badge">🧾</span>
-                </div>
+                <span class="kpi-label">Chi phí khác</span>
                 <strong class="kpi-value" id="kpiExpenses">0đ</strong>
                 <span class="kpi-sub">Túi gói, ads, ship bù...</span>
               </div>
               <div class="kpi-card kpi-highlight">
-                <div class="kpi-top">
-                  <span class="kpi-label">Lãi ròng thực tế</span>
-                  <span class="kpi-icon-badge">📈</span>
-                </div>
+                <span class="kpi-label">Lãi ròng thực tế</span>
                 <strong class="kpi-value" id="kpiProfit">0đ</strong>
                 <span class="kpi-sub" id="kpiMargin">Biên lãi: 0%</span>
               </div>
@@ -223,14 +204,14 @@
             <div class="dashboard-split">
               <div class="rev-section rev-card">
                 <div class="section-head-row">
-                  <h3 class="section-heading">🧾 Đơn hàng gần đây</h3>
+                  <h3 class="section-heading">Đơn hàng gần đây</h3>
                 </div>
                 <div id="ordersList" class="record-list"></div>
               </div>
 
               <div class="rev-section rev-card">
                 <div class="section-head-row">
-                  <h3 class="section-heading">💸 Chi phí phát sinh</h3>
+                  <h3 class="section-heading">Chi phí phát sinh</h3>
                 </div>
                 <div id="expensesList" class="record-list"></div>
               </div>
@@ -244,17 +225,16 @@
         <div class="page-container">
           <div class="page-header">
             <div>
-              <h2>👕 Kho hàng</h2>
+              <h2>Kho hàng</h2>
               <p class="page-sub" id="invSummaryText">Đang tải dữ liệu kho...</p>
             </div>
             <div class="header-btn-group">
-              <a class="btn btn-secondary" href="shop.html" target="_blank" rel="noopener">🌐 Trang khách</a>
-              <button type="button" class="btn btn-primary" id="invQuickAddBtn">🎨 Mở trình chụp ảnh</button>
+              <a class="btn btn-secondary" href="shop.html" target="_blank" rel="noopener">Trang khách</a>
+              <button type="button" class="btn btn-primary" id="invQuickAddBtn">Mở trình chỉnh ảnh</button>
             </div>
           </div>
 
           <div id="invAuthPrompt" class="auth-gate-card hidden">
-            <div class="empty-icon">🔐</div>
             <h3>Đăng nhập để quản lý Kho hàng</h3>
             <p>Dữ liệu kho áo, kiện hàng và doanh thu được lưu riêng tư trên tài khoản Supabase của bạn.</p>
             <button type="button" class="btn btn-primary btn-lg open-auth-btn">Đăng nhập chủ shop</button>
@@ -262,7 +242,7 @@
 
           <div id="invContent" class="hidden">
             <div class="filter-toolbar">
-              <input type="search" id="invSearchInput" class="search-input" placeholder="🔍 Tìm mã (DS-0001), dài/rộng (70, 54), size..." />
+              <input type="search" id="invSearchInput" class="search-input" placeholder="Tìm mã (DS-0001), dài/rộng (70, 54), size..." />
               <select id="invBatchFilter" class="filter-select">
                 <option value="">Tất cả kiện hàng</option>
               </select>
@@ -278,7 +258,7 @@
 
             <div id="inventoryGrid" class="product-grid"></div>
             <div id="inventoryEmpty" class="list-empty hidden">
-              Chưa có chiếc áo nào trong mục này. Bấm nút <strong>+ Thêm áo</strong> để chụp hoặc tải ảnh lên!
+              Chưa có chiếc áo nào trong mục này. Bấm nút <strong>+ Thêm áo</strong> để chụp hoặc tải ảnh lên.
             </div>
           </div>
         </div>
@@ -289,14 +269,13 @@
         <div class="page-container">
           <div class="page-header">
             <div>
-              <h2>📦 Kiện hàng &amp; Nguồn hàng</h2>
+              <h2>Kiện hàng &amp; Nguồn hàng</h2>
               <p class="page-sub">Theo dõi vốn nhập, giá vốn bình quân &amp; tiến độ hoàn vốn từng kiện</p>
             </div>
             <button type="button" class="btn btn-primary" id="openNewBatchBtn">+ Nhập kiện mới</button>
           </div>
 
           <div id="batchAuthPrompt" class="auth-gate-card hidden">
-            <div class="empty-icon">🔐</div>
             <h3>Đăng nhập để quản lý Kiện hàng</h3>
             <p>Theo dõi chính xác từng kiện đồ si đã thu hồi bao nhiêu % vốn và đang lời bao nhiêu.</p>
             <button type="button" class="btn btn-primary btn-lg open-auth-btn">Đăng nhập chủ shop</button>
@@ -305,7 +284,7 @@
           <div id="batchContent" class="hidden">
             <div id="batchList" class="batch-list"></div>
             <div id="batchEmpty" class="list-empty hidden">
-              Chưa có kiện hàng nào. Bấm <strong>+ Nhập kiện mới</strong> để thêm lô hàng đầu tiên của shop!
+              Chưa có kiện hàng nào. Bấm <strong>+ Nhập kiện mới</strong> để thêm lô hàng đầu tiên của shop.
             </div>
           </div>
         </div>
@@ -317,26 +296,24 @@
           <!-- Canvas Stage -->
           <section class="stage-wrap" id="dropZone">
             <div class="empty-state studio-picker" id="emptyState">
-              <div class="studio-badge">✨ Dosila Studio</div>
+              <div class="studio-badge">Dosila Studio</div>
               <h2>Chụp hoặc tải ảnh áo</h2>
               <p class="studio-sub">Bấm nút bên dưới để chọn chụp trực tiếp bằng camera hoặc tải ảnh có sẵn từ máy</p>
 
               <!-- Single unified UI button with dropdown options inside -->
               <div class="add-photo-menu-wrap studio-menu-wrap" data-photo-menu>
                 <button type="button" class="btn btn-primary btn-lg btn-studio-single" data-photo-menu-toggle>
-                  <span>📷 Chọn / Chụp ảnh áo</span>
+                  <span>Chọn / Chụp ảnh áo</span>
                   <span class="caret">▾</span>
                 </button>
                 <div class="photo-dropdown photo-dropdown-center hidden" data-photo-dropdown>
                   <label class="photo-dropdown-item" for="cameraInput">
-                    <span class="pdi-icon">📷</span>
                     <div>
                       <strong>Chụp ảnh trực tiếp</strong>
                       <span>Mở camera sau chụp áo ngay</span>
                     </div>
                   </label>
                   <label class="photo-dropdown-item" for="imageInput">
-                    <span class="pdi-icon">🖼️</span>
                     <div>
                       <strong>Tải ảnh từ máy</strong>
                       <span>JPG, PNG, WebP, HEIC iPhone</span>
@@ -346,14 +323,14 @@
               </div>
 
               <div class="studio-drop-hint hint">
-                💡 Mẹo máy tính: Kéo thả ảnh vào đây hoặc nhấn <strong>Ctrl + V</strong> để dán nhanh
+                Mẹo máy tính: Kéo thả ảnh vào đây hoặc nhấn <strong>Ctrl + V</strong> để dán nhanh
               </div>
             </div>
 
             <div class="canvas-container hidden" id="canvasContainer">
               <canvas id="editorCanvas"></canvas>
               <div class="canvas-tip">
-                💡 Kéo thả chữ Dài, Rộng và nhãn Giá đến vị trí bất kỳ
+                Kéo thả chữ Dài, Rộng và nhãn Giá đến vị trí bất kỳ
               </div>
             </div>
           </section>
@@ -362,7 +339,7 @@
           <aside class="sidebar">
             <!-- Section: Thông tin áo -->
             <div class="panel">
-              <h3 class="panel-title">📏 Thông số áo &amp; Giá</h3>
+              <h3 class="panel-title">Thông số áo &amp; Giá</h3>
 
               <div class="field-row">
                 <div class="field">
@@ -411,7 +388,7 @@
             <!-- Section: Kiểu hiển thị -->
             <details class="panel panel-collapsible" id="stylePanel" open>
               <summary class="panel-summary">
-                <span class="panel-title">🎨 Tùy chỉnh kiểu chữ &amp; màu sắc</span>
+                <span class="panel-title">Tùy chỉnh kiểu chữ &amp; màu sắc</span>
                 <span class="chevron">▾</span>
               </summary>
 
@@ -482,13 +459,13 @@
         <!-- Sticky Mobile Action Bar (shown only on mobile when photo is loaded) -->
         <div class="mobile-bottom-bar" id="mobileBottomBar">
           <button id="mobileSaveCloudBtn" class="btn btn-primary btn-lg mobile-bar-primary" disabled>
-            ☁️ Lưu vào kho
+            Lưu vào kho
           </button>
           <button id="mobileShareBtn" class="btn btn-secondary btn-lg mobile-bar-secondary hidden" disabled>
-            💾 Lưu Ảnh
+            Lưu Ảnh
           </button>
           <button id="mobileDownloadBtn" class="btn btn-secondary btn-lg mobile-bar-secondary" disabled>
-            ⬇ Tải về
+            Tải về
           </button>
         </div>
       </div>
@@ -497,19 +474,15 @@
     <!-- Persistent Mobile Bottom Tab Bar -->
     <nav class="app-tabbar" aria-label="Thanh điều hướng di động">
       <button type="button" class="tabbar-item active" data-tab="revenue">
-        <span class="tabbar-icon">📊</span>
         <span>Tổng quan</span>
       </button>
       <button type="button" class="tabbar-item" data-tab="inventory">
-        <span class="tabbar-icon">👕</span>
         <span>Kho hàng</span>
       </button>
       <button type="button" class="tabbar-item" data-tab="batches">
-        <span class="tabbar-icon">📦</span>
         <span>Kiện hàng</span>
       </button>
       <button type="button" class="tabbar-item" data-tab="editor">
-        <span class="tabbar-icon">🎨</span>
         <span>Chỉnh ảnh</span>
       </button>
     </nav>
@@ -521,7 +494,7 @@
   <div class="modal-backdrop hidden" id="authModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3>🔐 Tài khoản chủ shop</h3>
+        <h3>Tài khoản chủ shop</h3>
         <button type="button" class="icon-close" data-close-modal="authModal">✕</button>
       </div>
       <div class="modal-body">
@@ -546,7 +519,7 @@
         </form>
 
         <details class="config-details" id="supabaseConfigDetails">
-          <summary>⚙️ Cấu hình kết nối Supabase (URL &amp; Anon Key)</summary>
+          <summary>Cấu hình kết nối Supabase (URL &amp; Anon Key)</summary>
           <div class="config-body">
             <div class="field">
               <label for="cfgSupabaseUrl">Project URL</label>
@@ -578,7 +551,7 @@
   <div class="modal-backdrop hidden" id="sellModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3>✅ Chốt bán nhanh</h3>
+        <h3>Chốt bán nhanh</h3>
         <button type="button" class="icon-close" data-close-modal="sellModal">✕</button>
       </div>
       <form class="modal-body" id="sellForm">
@@ -622,7 +595,7 @@
   <div class="modal-backdrop hidden" id="batchModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3>📦 Nhập kiện hàng mới</h3>
+        <h3>Nhập kiện hàng mới</h3>
         <button type="button" class="icon-close" data-close-modal="batchModal">✕</button>
       </div>
       <form class="modal-body" id="batchForm">
@@ -664,7 +637,7 @@
   <div class="modal-backdrop hidden" id="expenseModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3>💸 Ghi chi phí phát sinh</h3>
+        <h3>Ghi chi phí phát sinh</h3>
         <button type="button" class="icon-close" data-close-modal="expenseModal">✕</button>
       </div>
       <form class="modal-body" id="expenseForm">

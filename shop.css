@@ -56,9 +56,11 @@ body {
   height: 38px;
   border-radius: 10px;
   background: #111827;
+  color: #ffffff;
+  font-weight: 800;
   display: grid;
   place-items: center;
-  font-size: 19px;
+  font-size: 17px;
   flex-shrink: 0;
 }
 

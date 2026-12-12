@@ -158,10 +158,10 @@
 
   // ==================== NAVIGATION TABS ====================
   const TAB_TITLES = {
-    revenue: "📊 Tổng quan & Doanh thu",
-    inventory: "👕 Kho hàng",
-    batches: "📦 Kiện hàng & Nguồn",
-    editor: "🎨 Chỉnh sửa ảnh & Nhập áo",
+    revenue: "Tổng quan & Doanh thu",
+    inventory: "Kho hàng",
+    batches: "Kiện hàng & Nguồn",
+    editor: "Chỉnh sửa ảnh & Nhập áo",
   };
 
   function closeAllPhotoMenus() {
@@ -422,7 +422,7 @@
     btns.forEach((b) => {
       b.disabled = true;
       b.dataset.origText = b.textContent;
-      b.textContent = "⏳ Đang lưu...";
+      b.textContent = "Đang lưu...";
     });
 
     try {
@@ -436,7 +436,7 @@
       });
       state.products.unshift(created);
       renderAllShopViews();
-      toast(`✅ Đã lưu ${created.code} vào Kho hàng!`);
+      toast(`Đã lưu ${created.code} vào Kho hàng.`);
     } catch (err) {
       console.error(err);
       toast("Lỗi lưu kho: " + (err.message || err));
@@ -564,12 +564,12 @@
       </div>
       ${p.note ? `<p class="modal-subtitle">Ghi chú: ${escapeHtml(p.note)}</p>` : ""}
       <div class="pm-actions">
-        ${!isSold ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="pmSellBtn">✅ Chốt bán áo này</button>` : ""}
+        ${!isSold ? `<button type="button" class="btn btn-primary btn-lg btn-block" id="pmSellBtn">Chốt bán áo này</button>` : ""}
         <div class="pm-actions-row">
-          ${!isSold ? `<button type="button" class="btn btn-secondary" id="pmToggleReserveBtn">${isReserved ? "↩️ Mở bán lại" : "📌 Giữ đơn"}</button>` : `<button type="button" class="btn btn-secondary" id="pmReopenBtn">↩️ Đưa về kho</button>`}
-          ${p.image_url ? `<a class="btn btn-secondary" href="${escapeHtml(p.image_url)}" target="_blank" download="${escapeHtml(p.code)}.jpg">⬇ Mở / Tải ảnh</a>` : ""}
+          ${!isSold ? `<button type="button" class="btn btn-secondary" id="pmToggleReserveBtn">${isReserved ? "Mở bán lại" : "Giữ đơn"}</button>` : `<button type="button" class="btn btn-secondary" id="pmReopenBtn">Đưa về kho</button>`}
+          ${p.image_url ? `<a class="btn btn-secondary" href="${escapeHtml(p.image_url)}" target="_blank" download="${escapeHtml(p.code)}.jpg">Mở / Tải ảnh</a>` : ""}
         </div>
-        <button type="button" class="btn btn-danger btn-block" id="pmDeleteBtn">🗑️ Xóa áo khỏi kho</button>
+        <button type="button" class="btn btn-danger btn-block" id="pmDeleteBtn">Xóa áo khỏi kho</button>
       </div>
     `;
 
@@ -656,7 +656,7 @@
       state.orders.unshift(order);
       closeModal("sellModal");
       renderAllShopViews();
-      toast(`🎉 Đã chốt bán ${p.code} — ${Store.formatVnd(order.sold_price)}!`);
+      toast(`Đã chốt bán ${p.code} — ${Store.formatVnd(order.sold_price)}.`);
     } catch (err) {
       toast("Lỗi chốt đơn: " + err.message);
     }
@@ -693,7 +693,7 @@
                 <div class="batch-name">${escapeHtml(b.name)}</div>
                 <div class="batch-sub">${escapeHtml(b.supplier || "Chưa ghi nguồn")} • Nhập ${formatDateVi(b.import_date)}</div>
               </div>
-              <button type="button" class="btn btn-ghost btn-xs delete-batch-btn" data-id="${b.id}" title="Xóa kiện">🗑️</button>
+              <button type="button" class="btn btn-ghost btn-xs delete-batch-btn" data-id="${b.id}" title="Xóa kiện">Xóa</button>
             </div>
             <div class="batch-stats">
               <div class="batch-stat"><span>Vốn kiện</span><strong>${Store.formatShortVnd(totalCost)}</strong></div>
@@ -829,7 +829,7 @@
             <div class="record-item" style="${isPending ? "border-color:#f59e0b;background:#fffbeb;" : ""}">
               <div class="record-main">
                 <div class="record-title">
-                  ${isPending ? "🆕 " : ""}${escapeHtml(o.product_code || "SP")} • ${escapeHtml(o.customer_name || "Khách lẻ")}
+                  ${isPending ? "[Mới] " : ""}${escapeHtml(o.product_code || "SP")} • ${escapeHtml(o.customer_name || "Khách lẻ")}
                 </div>
                 <div class="record-meta">
                   ${escapeHtml(o.channel)}${o.customer_contact ? ` • ${escapeHtml(o.customer_contact)}` : ""} • ${formatDateVi(o.created_at)}${o.note ? ` • ${escapeHtml(o.note)}` : ""}
@@ -843,11 +843,11 @@
                     : isPending
                     ? `<span class="record-meta" style="color:#d97706;font-weight:700">Chờ xác nhận</span>
                        <div style="display:flex;gap:4px;">
-                         <button type="button" class="btn btn-primary btn-xs confirm-order-btn" data-id="${o.id}">✅ Xác nhận bán</button>
-                         <button type="button" class="btn btn-secondary btn-xs return-order-btn" data-id="${o.id}">↩️ Hủy</button>
+                         <button type="button" class="btn btn-primary btn-xs confirm-order-btn" data-id="${o.id}">Xác nhận bán</button>
+                         <button type="button" class="btn btn-secondary btn-xs return-order-btn" data-id="${o.id}">Hủy</button>
                        </div>`
                     : `<span class="record-meta" style="color:#059669">Lãi +${Store.formatShortVnd(itemProfit)}</span>
-                       <button type="button" class="btn btn-secondary btn-xs return-order-btn" data-id="${o.id}">↩️ Hoàn hàng</button>`
+                       <button type="button" class="btn btn-secondary btn-xs return-order-btn" data-id="${o.id}">Hoàn hàng</button>`
                 }
               </div>
             </div>
@@ -868,7 +868,7 @@
               prod.sold_at = new Date().toISOString();
             }
             renderAllShopViews();
-            toast(`✅ Đã xác nhận đơn ${order.product_code} — đã cộng vào Doanh thu!`);
+            toast(`Đã xác nhận đơn ${order.product_code} — đã cộng vào Doanh thu.`);
           } catch (err) {
             toast("Lỗi xác nhận đơn: " + err.message);
           }
