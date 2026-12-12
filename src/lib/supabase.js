@@ -8,7 +8,7 @@ export const APP_CONFIG = {
   SHOP_TAGLINE: "Mỗi mẫu chỉ có 1 chiếc duy nhất • Cập nhật theo kho thực tế",
   ZALO_PHONE: "0347931974",
   // URL backend đọc TikTok Live sau khi deploy lên Render (VD: "https://dosila-tiktok-live.onrender.com")
-  TIKTOK_LIVE_SERVER_URL: "",
+  TIKTOK_LIVE_SERVER_URL: "https://dosila-live-tiktok.onrender.com",
 };
 
 const LS_LIVE_SERVER = "dosila_tiktok_live_server_url";
