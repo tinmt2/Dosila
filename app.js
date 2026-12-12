@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const imageInput = document.getElementById("imageInput");
+  const cameraInput = document.getElementById("cameraInput");
   const dropZone = document.getElementById("dropZone");
   const emptyState = document.getElementById("emptyState");
   const canvasContainer = document.getElementById("canvasContainer");
@@ -23,8 +24,17 @@
 
   const resetPosBtn = document.getElementById("resetPosBtn");
   const copyBtn = document.getElementById("copyBtn");
+  const shareBtn = document.getElementById("shareBtn");
   const downloadBtn = document.getElementById("downloadBtn");
   const toastEl = document.getElementById("toast");
+
+  const supportsFileShare =
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function";
+  if (supportsFileShare) {
+    shareBtn.classList.remove("hidden");
+  }
 
   let loadedImage = null;
   let fileNameBase = "ao-thong-so";
@@ -145,6 +155,7 @@
         canvasContainer.classList.remove("hidden");
         resetPosBtn.disabled = false;
         copyBtn.disabled = false;
+        shareBtn.disabled = false;
         downloadBtn.disabled = false;
 
         resetPositions();
@@ -597,11 +608,18 @@
     render();
   });
 
-  // File input + drag/drop + paste
+  // File input + camera + drag/drop + paste
   imageInput.addEventListener("change", (e) => {
     if (e.target.files && e.target.files[0]) {
       loadImageFile(e.target.files[0]);
       imageInput.value = "";
+    }
+  });
+
+  cameraInput.addEventListener("change", (e) => {
+    if (e.target.files && e.target.files[0]) {
+      loadImageFile(e.target.files[0]);
+      cameraInput.value = "";
     }
   });
 
@@ -640,6 +658,30 @@
   resetPosBtn.addEventListener("click", () => {
     resetPositions();
     showToast("Đã đặt lại vị trí các nhãn.");
+  });
+
+  // Share / Save to Photos (mobile Web Share API)
+  shareBtn.addEventListener("click", async () => {
+    if (!loadedImage) return;
+    const mime = formatSelect.value;
+    const ext = mime === "image/png" ? "png" : "jpg";
+    const fileName = `${fileNameBase}-thong-so.${ext}`;
+    try {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.94));
+      const file = new File([blob], fileName, { type: mime });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: "Ảnh áo đã gắn thông số",
+        });
+      } else {
+        showToast("Trình duyệt không hỗ trợ chia sẻ tệp, hãy dùng nút Tải ảnh xuống.");
+      }
+    } catch (err) {
+      if (err && err.name !== "AbortError") {
+        showToast("Không thể chia sẻ ảnh, hãy thử nút Tải ảnh xuống.");
+      }
+    }
   });
 
   // Download

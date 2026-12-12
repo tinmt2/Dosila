@@ -18,6 +18,10 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <label class="btn btn-secondary" for="cameraInput">
+          <span>📷 Chụp ảnh</span>
+        </label>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
         <label class="btn btn-secondary" for="imageInput">
           <span>📁 Chọn ảnh mới</span>
         </label>
@@ -27,6 +31,9 @@
         </button>
         <button id="copyBtn" class="btn btn-secondary" disabled title="Sao chép ảnh để dán vào Zalo / Facebook">
           📋 Sao chép ảnh
+        </button>
+        <button id="shareBtn" class="btn btn-primary hidden" disabled title="Chia sẻ hoặc lưu trực tiếp vào Thư viện ảnh">
+          📤 Chia sẻ / Lưu
         </button>
         <button id="downloadBtn" class="btn btn-primary" disabled>
           ⬇ Tải ảnh xuống
@@ -40,10 +47,13 @@
       <section class="stage-wrap" id="dropZone">
         <div class="empty-state" id="emptyState">
           <div class="empty-icon">🖼️</div>
-          <h2>Kéo thả ảnh áo vào đây</h2>
-          <p>Hoặc bấm nút bên dưới để chọn ảnh từ máy tính (JPG, PNG, WebP)</p>
-          <label class="btn btn-primary btn-lg" for="imageInput">Chọn ảnh áo</label>
-          <p class="hint">Mẹo: Bạn cũng có thể nhấn <strong>Ctrl + V</strong> để dán ảnh trực tiếp từ clipboard.</p>
+          <h2>Chụp hoặc chọn ảnh áo</h2>
+          <p>Chụp trực tiếp bằng camera điện thoại, chọn từ thư viện hoặc kéo thả ảnh vào đây (JPG, PNG, WebP, HEIC)</p>
+          <div class="empty-actions">
+            <label class="btn btn-primary btn-lg" for="cameraInput">📷 Chụp ảnh ngay</label>
+            <label class="btn btn-secondary btn-lg" for="imageInput">📁 Chọn ảnh từ máy</label>
+          </div>
+          <p class="hint">Mẹo: Trên máy tính bạn có thể nhấn <strong>Ctrl + V</strong> để dán ảnh trực tiếp từ clipboard.</p>
         </div>
 
         <div class="canvas-container hidden" id="canvasContainer">

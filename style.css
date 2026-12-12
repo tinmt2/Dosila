@@ -185,6 +185,13 @@ body {
   line-height: 1.5;
 }
 
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
 .empty-state .hint {
   font-size: 12px;
   margin-top: 16px;
@@ -455,11 +462,21 @@ input[type="color"] {
   .app-shell {
     height: auto;
   }
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .topbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
   .workspace {
     grid-template-columns: 1fr;
   }
   .stage-wrap {
-    min-height: 60vh;
+    min-height: 55vh;
   }
   .sidebar {
     border-left: none;
