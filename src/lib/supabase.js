@@ -292,6 +292,7 @@ export async function upsertLiveDeposit(payload) {
   if (!clean) throw new Error("Thiếu unique_id của khách.");
   const depositStatus =
     payload.deposit_status || (payload.is_deposited ? "deposited" : "none");
+  const orderItems = Array.isArray(payload.order_items) ? payload.order_items : [];
   const row = {
     unique_id: clean,
     nickname: payload.nickname || clean,
@@ -299,6 +300,7 @@ export async function upsertLiveDeposit(payload) {
     deposit_status: depositStatus,
     deposit_amount: parsePrice(payload.deposit_amount),
     note: String(payload.note || "").trim(),
+    order_items: orderItems,
     last_host_username: String(payload.last_host_username || "").replace(/^@/, "").trim().toLowerCase(),
     updated_at: new Date().toISOString(),
   };
@@ -308,16 +310,31 @@ export async function upsertLiveDeposit(payload) {
     .select()
     .single();
   if (error) {
-    // Fallback nếu bảng chưa thêm cột deposit_status
-    if (String(error.message || "").includes("deposit_status")) {
-      const { deposit_status: _ignored, ...legacyRow } = row;
+    // Fallback nếu bảng chưa thêm cột deposit_status hoặc order_items
+    const msg = String(error.message || "");
+    if (msg.includes("deposit_status") || msg.includes("order_items")) {
+      const legacyRow = { ...row };
+      if (msg.includes("deposit_status")) delete legacyRow.deposit_status;
+      if (msg.includes("order_items")) delete legacyRow.order_items;
       const retry = await supabase
         .from("live_deposits")
         .upsert(legacyRow, { onConflict: "user_id,unique_id" })
         .select()
         .single();
-      if (retry.error) throw retry.error;
-      return { ...retry.data, deposit_status: depositStatus };
+      if (retry.error) {
+        // Thử bỏ cả 2 cột mới nếu cả 2 đều chưa có
+        const minimalRow = { ...row };
+        delete minimalRow.deposit_status;
+        delete minimalRow.order_items;
+        const retry2 = await supabase
+          .from("live_deposits")
+          .upsert(minimalRow, { onConflict: "user_id,unique_id" })
+          .select()
+          .single();
+        if (retry2.error) throw retry2.error;
+        return { ...retry2.data, deposit_status: depositStatus, order_items: orderItems };
+      }
+      return { ...retry.data, deposit_status: depositStatus, order_items: orderItems };
     }
     throw error;
   }

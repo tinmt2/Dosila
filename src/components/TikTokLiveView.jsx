@@ -12,6 +12,7 @@ import { formatVnd, formatShortVnd, parsePrice } from "../lib/format";
 
 const LS_DEPOSITS_FALLBACK = "dosila_live_deposits_local";
 const LS_ACCOUNTS_FALLBACK = "dosila_live_accounts_local";
+const LS_FLAT_CONFIG = "dosila_live_flat_price_config";
 const MAX_COMMENTS = 300;
 
 function normalizeUsername(raw) {
@@ -28,10 +29,64 @@ function formatTime(ts) {
 
 function getDepositStatus(dep) {
   if (!dep) return "none";
-  if (dep.deposit_status === "pending" || dep.deposit_status === "deposited" || dep.deposit_status === "none") {
+  if (
+    dep.deposit_status === "pending" ||
+    dep.deposit_status === "deposited" ||
+    dep.deposit_status === "none"
+  ) {
     return dep.deposit_status;
   }
   return dep.is_deposited ? "deposited" : "none";
+}
+
+function getOrderItems(dep) {
+  return Array.isArray(dep?.order_items) ? dep.order_items : [];
+}
+
+function getOrderTotal(dep) {
+  return getOrderItems(dep).reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+}
+
+// Parse shorthand Vietnamese price: "65" -> 65000, "65k" -> 65000, "65000" -> 65000
+function parseSmartPrice(raw) {
+  if (typeof raw === "number") {
+    if (raw <= 0) return 0;
+    return raw < 1000 ? Math.round(raw * 1000) : Math.round(raw);
+  }
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return 0;
+  if (s.includes("k")) return parsePrice(s);
+  const digits = s.replace(/[^0-9]/g, "");
+  if (!digits) return 0;
+  const n = parseInt(digits, 10);
+  if (isNaN(n) || n <= 0) return 0;
+  return n < 1000 ? n * 1000 : n;
+}
+
+// Extract item code & price from a TikTok comment
+function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
+  const text = String(commentText || "").trim();
+  // Match numbers (avoid phone numbers >= 8 digits)
+  const matches = text.match(/\d+(?:[.,]\d+)?k?/gi) || [];
+  const validNumToken = matches.find((tok) => {
+    const digitsOnly = tok.replace(/[^0-9]/g, "");
+    return digitsOnly.length > 0 && digitsOnly.length <= 7;
+  });
+
+  if (flatEnabled && flatPriceVnd > 0) {
+    if (validNumToken) {
+      const code = validNumToken.replace(/k$/i, "");
+      return { code, price: flatPriceVnd };
+    }
+    return { code: "", price: flatPriceVnd };
+  }
+
+  // Default mode: Mã = Giá (VD: 65 -> 65k)
+  if (!validNumToken) return null;
+  const price = parseSmartPrice(validNumToken);
+  if (!price) return null;
+  const code = validNumToken.replace(/k$/i, "");
+  return { code, price };
 }
 
 function loadLocalDeposits() {
@@ -55,6 +110,18 @@ function loadLocalAccounts() {
   }
 }
 
+function loadFlatConfig() {
+  try {
+    const cfg = JSON.parse(localStorage.getItem(LS_FLAT_CONFIG) || "{}");
+    return {
+      enabled: Boolean(cfg.enabled),
+      priceInput: cfg.priceInput || "59",
+    };
+  } catch {
+    return { enabled: false, priceInput: "59" };
+  }
+}
+
 export default function TikTokLiveView({ user, showToast }) {
   const socketRef = useRef(null);
   const keepAliveRef = useRef(null);
@@ -66,6 +133,13 @@ export default function TikTokLiveView({ user, showToast }) {
   const [statusText, setStatusText] = useState("Chưa kết nối");
   const [viewerCount, setViewerCount] = useState(0);
 
+  // Flat-price (Đồng giá) settings
+  const [flatConfig, setFlatConfig] = useState(() => loadFlatConfig());
+  const flatPriceVnd = useMemo(
+    () => parseSmartPrice(flatConfig.priceInput),
+    [flatConfig.priceInput]
+  );
+
   const [accounts, setAccounts] = useState(() => loadLocalAccounts());
   const [depositsMap, setDepositsMap] = useState(() => loadLocalDeposits());
   const [comments, setComments] = useState([]);
@@ -73,10 +147,12 @@ export default function TikTokLiveView({ user, showToast }) {
   const [filter, setFilter] = useState("all"); // all | pending | paid
   const [search, setSearch] = useState("");
 
-  // Note modal state
-  const [noteTarget, setNoteTarget] = useState(null); // { unique_id, nickname, is_deposited, deposit_amount, note }
+  // Order Detail / Note Modal state
+  const [detailTarget, setDetailTarget] = useState(null);
+  const [manualCode, setManualCode] = useState("");
+  const [manualPrice, setManualPrice] = useState("");
 
-  // Persist local fallback whenever accounts/deposits change
+  // Persist local fallbacks
   useEffect(() => {
     try {
       localStorage.setItem(LS_DEPOSITS_FALLBACK, JSON.stringify(Object.values(depositsMap)));
@@ -88,6 +164,12 @@ export default function TikTokLiveView({ user, showToast }) {
       localStorage.setItem(LS_ACCOUNTS_FALLBACK, JSON.stringify(accounts));
     } catch {}
   }, [accounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_FLAT_CONFIG, JSON.stringify(flatConfig));
+    } catch {}
+  }, [flatConfig]);
 
   // Load from Supabase when logged in
   useEffect(() => {
@@ -101,7 +183,12 @@ export default function TikTokLiveView({ user, showToast }) {
         setAccounts(accs || []);
         const nextMap = {};
         (deps || []).forEach((r) => {
-          nextMap[normalizeUsername(r.unique_id)] = r;
+          const key = normalizeUsername(r.unique_id);
+          nextMap[key] = {
+            ...r,
+            deposit_status: getDepositStatus(r),
+            order_items: getOrderItems(r),
+          };
         });
         setDepositsMap(nextMap);
       } catch (err) {
@@ -131,6 +218,7 @@ export default function TikTokLiveView({ user, showToast }) {
         return {
           ...existing,
           deposit_status: getDepositStatus(existing),
+          order_items: getOrderItems(existing),
         };
       }
       return {
@@ -140,24 +228,27 @@ export default function TikTokLiveView({ user, showToast }) {
         deposit_status: "none",
         deposit_amount: 0,
         note: "",
+        order_items: [],
       };
     },
     [depositsMap]
   );
 
   const saveDepositChange = useCallback(
-    async ({ uniqueId, nickname, depositStatus, amount, note }) => {
+    async ({ uniqueId, nickname, depositStatus, amount, note, orderItems }) => {
       const key = normalizeUsername(uniqueId);
       if (!key) return;
       const prev = getDepositInfo(key);
       const nextStatus = depositStatus || prev.deposit_status || "none";
+      const nextItems = orderItems !== undefined ? orderItems : getOrderItems(prev);
       const next = {
         unique_id: key,
         nickname: nickname || prev.nickname || key,
         deposit_status: nextStatus,
         is_deposited: nextStatus === "deposited",
-        deposit_amount: amount !== undefined ? parsePrice(amount) : prev.deposit_amount || 0,
+        deposit_amount: amount !== undefined ? parseSmartPrice(amount) : prev.deposit_amount || 0,
         note: note !== undefined ? String(note).trim() : prev.note || "",
+        order_items: nextItems,
         last_host_username: connectedUsername || prev.last_host_username || "",
         updated_at: new Date().toISOString(),
       };
@@ -178,18 +269,115 @@ export default function TikTokLiveView({ user, showToast }) {
           if (saved) {
             setDepositsMap((m) => ({
               ...m,
-              [key]: { ...saved, deposit_status: getDepositStatus(saved) },
+              [key]: {
+                ...saved,
+                deposit_status: getDepositStatus(saved),
+                order_items: Array.isArray(saved.order_items) ? saved.order_items : nextItems,
+              },
             }));
           }
         } catch (err) {
           console.warn("Lưu Supabase lỗi (đã lưu tạm trên máy):", err.message);
           if (!supabaseReadyRef.current) {
-            showToast("Đã lưu tạm trên máy. Chạy file supabase_live.sql trên Supabase để đồng bộ.");
+            showToast("Đã lưu tạm trên máy. Chạy supabase_live.sql trên Supabase để đồng bộ.");
           }
         }
       }
     },
     [connectedUsername, getDepositInfo, showToast, user]
+  );
+
+  // Quick-claim an item directly from a comment
+  const handleQuickClaim = useCallback(
+    (commentObj, detected) => {
+      const dep = getDepositInfo(commentObj.uniqueId);
+      const existingItems = getOrderItems(dep);
+
+      // If this exact comment was already claimed, toggle it off (undo)
+      if (existingItems.some((it) => it.commentId === commentObj.id)) {
+        const nextItems = existingItems.filter((it) => it.commentId !== commentObj.id);
+        saveDepositChange({
+          uniqueId: commentObj.uniqueId,
+          nickname: commentObj.nickname,
+          orderItems: nextItems,
+        });
+        showToast(`Đã hủy chốt món vừa rồi của ${commentObj.nickname || `@${commentObj.uniqueId}`}`);
+        return;
+      }
+
+      if (!detected || !detected.price) {
+        // Open detail modal to enter price manually
+        setDetailTarget({
+          ...dep,
+          unique_id: commentObj.uniqueId,
+          nickname: commentObj.nickname || dep.nickname,
+        });
+        setManualCode("");
+        setManualPrice(flatConfig.enabled && flatPriceVnd > 0 ? String(flatPriceVnd / 1000) : "");
+        return;
+      }
+
+      const newItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        commentId: commentObj.id,
+        code: detected.code || formatShortVnd(detected.price),
+        price: detected.price,
+        comment: commentObj.comment,
+        ts: Date.now(),
+      };
+      const nextItems = [...existingItems, newItem];
+      const nextTotal = nextItems.reduce((s, it) => s + (Number(it.price) || 0), 0);
+
+      // Auto-move from "none" -> "pending" (Chờ cọc); keep "deposited" if already deposited
+      const nextStatus = dep.deposit_status === "none" ? "pending" : dep.deposit_status;
+
+      saveDepositChange({
+        uniqueId: commentObj.uniqueId,
+        nickname: commentObj.nickname,
+        depositStatus: nextStatus,
+        orderItems: nextItems,
+      });
+
+      showToast(
+        `Đã chốt ${formatShortVnd(detected.price)} cho ${commentObj.nickname || `@${commentObj.uniqueId}`} · Tổng: ${formatShortVnd(nextTotal)}`
+      );
+    },
+    [flatConfig.enabled, flatPriceVnd, getDepositInfo, saveDepositChange, showToast]
+  );
+
+  const handleCopyBill = useCallback(
+    async (dep) => {
+      const items = getOrderItems(dep);
+      const total = getOrderTotal(dep);
+      const deposited = Number(dep.deposit_amount) || 0;
+      const remain = Math.max(0, total - deposited);
+      const name = dep.nickname || `@${dep.unique_id}`;
+
+      const itemSummary = items.length
+        ? items.map((it) => `Mã ${it.code} (${formatShortVnd(it.price)})`).join(", ")
+        : "Chưa có mã món";
+
+      const lines = [
+        `Đơn live của ${name} (@${dep.unique_id}):`,
+        items.length ? `- ${items.length} món: ${itemSummary}` : `- ${itemSummary}`,
+        `- Tổng đơn: ${formatVnd(total)}`,
+      ];
+      if (deposited > 0) {
+        lines.push(`- Đã cọc: ${formatVnd(deposited)}`);
+        lines.push(`- Còn lại: ${formatVnd(remain)}`);
+      } else if (getDepositStatus(dep) === "pending") {
+        lines.push(`- Trạng thái: Chờ cọc để xác nhận đơn`);
+      }
+
+      const text = lines.join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`Đã copy báo đơn cho ${name}`);
+      } catch {
+        showToast("Không copy được tự động, bạn mở Chi tiết để xem tổng đơn.");
+      }
+    },
+    [showToast]
   );
 
   const stopKeepAlive = () => {
@@ -295,7 +483,14 @@ export default function TikTokLiveView({ user, showToast }) {
 
       sock.on("deposit-updated", (dep) => {
         if (!dep || !dep.unique_id) return;
-        setDepositsMap((m) => ({ ...m, [normalizeUsername(dep.unique_id)]: dep }));
+        setDepositsMap((m) => ({
+          ...m,
+          [normalizeUsername(dep.unique_id)]: {
+            ...dep,
+            deposit_status: getDepositStatus(dep),
+            order_items: getOrderItems(dep),
+          },
+        }));
       });
 
       sock.on("connect_error", (err) => {
@@ -379,6 +574,9 @@ export default function TikTokLiveView({ user, showToast }) {
           ? "bg-red-50 text-red-700 border-red-200"
           : "bg-slate-100 text-slate-600 border-slate-200";
 
+  // Keep detail modal synced with latest depositsMap
+  const liveDetailData = detailTarget ? getDepositInfo(detailTarget.unique_id) : null;
+
   return (
     <div className="mx-auto w-full max-w-5xl px-3 py-3 pb-24 md:px-8 md:py-6 md:pb-10 overflow-x-hidden">
       {/* Compact Header */}
@@ -392,7 +590,7 @@ export default function TikTokLiveView({ user, showToast }) {
         </span>
       </div>
 
-      {/* Compact Connect Card */}
+      {/* Compact Connect + Đồng giá Card */}
       <div className="mb-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs space-y-2.5">
         <div className="flex items-center gap-1.5">
           <div className="flex flex-1 min-w-0 items-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 focus-within:border-blue-500 focus-within:bg-white">
@@ -443,7 +641,7 @@ export default function TikTokLiveView({ user, showToast }) {
           </button>
         </div>
 
-        {/* Saved Accounts (only shown when user has saved at least 1 nick) */}
+        {/* Saved Accounts */}
         {accounts.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             {accounts.map((acc) => {
@@ -477,6 +675,46 @@ export default function TikTokLiveView({ user, showToast }) {
             })}
           </div>
         )}
+
+        {/* Chế độ tính giá: Mã = Giá hoặc Đồng giá */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+          <button
+            type="button"
+            onClick={() => setFlatConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+              flatConfig.enabled
+                ? "border-violet-600 bg-violet-600 text-white shadow-xs"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${
+                flatConfig.enabled ? "bg-white" : "bg-slate-400"
+              }`}
+            />
+            <span>
+              {flatConfig.enabled ? "Đang bật Đồng giá" : "Đồng giá: Tắt (Mã = Giá)"}
+            </span>
+          </button>
+
+          {flatConfig.enabled && (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={flatConfig.priceInput}
+                onChange={(e) =>
+                  setFlatConfig((prev) => ({ ...prev, priceInput: e.target.value }))
+                }
+                placeholder="59"
+                className="w-20 rounded-lg border border-violet-300 bg-violet-50/50 px-2.5 py-1 text-xs font-bold text-violet-900 outline-none focus:border-violet-600"
+              />
+              <span className="text-xs font-bold text-violet-700 whitespace-nowrap">
+                = {formatVnd(flatPriceVnd)}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Filters & Search */}
@@ -484,8 +722,16 @@ export default function TikTokLiveView({ user, showToast }) {
         <div className="grid grid-cols-3 gap-1.5">
           {[
             { id: "all", label: `Tất cả (${counts.all})`, activeCls: "bg-blue-600 text-white" },
-            { id: "pending", label: `Chờ cọc (${counts.pendingCustomers})`, activeCls: "bg-amber-500 text-white" },
-            { id: "paid", label: `Đã cọc (${counts.paidCustomers})`, activeCls: "bg-emerald-600 text-white" },
+            {
+              id: "pending",
+              label: `Chờ cọc (${counts.pendingCustomers})`,
+              activeCls: "bg-amber-500 text-white",
+            },
+            {
+              id: "paid",
+              label: `Đã cọc (${counts.paidCustomers})`,
+              activeCls: "bg-emerald-600 text-white",
+            },
           ].map((p) => (
             <button
               key={p.id}
@@ -514,7 +760,7 @@ export default function TikTokLiveView({ user, showToast }) {
             type="button"
             onClick={() => {
               setComments([]);
-              showToast("Đã dọn màn hình (danh sách Chờ cọc & Đã cọc vẫn giữ nguyên).");
+              showToast("Đã dọn màn hình (danh sách đơn & cọc vẫn giữ nguyên).");
             }}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
           >
@@ -529,9 +775,13 @@ export default function TikTokLiveView({ user, showToast }) {
           {customerListByFilter.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
               {filter === "pending" ? (
-                <>Chưa có khách nào đang <strong>Chờ cọc</strong>.</>
+                <>
+                  Chưa có khách nào đang <strong>Chờ cọc</strong>.
+                </>
               ) : (
-                <>Chưa có khách nào được tick <strong>Đã cọc</strong>.</>
+                <>
+                  Chưa có khách nào được tick <strong>Đã cọc</strong>.
+                </>
               )}
             </div>
           ) : (
@@ -539,6 +789,9 @@ export default function TikTokLiveView({ user, showToast }) {
               const st = getDepositStatus(d);
               const isPending = st === "pending";
               const isPaid = st === "deposited";
+              const items = getOrderItems(d);
+              const total = getOrderTotal(d);
+
               return (
                 <div
                   key={d.unique_id}
@@ -555,21 +808,38 @@ export default function TikTokLiveView({ user, showToast }) {
                       </span>
                       <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
                     </div>
+
+                    {/* Order total summary */}
+                    {items.length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-md bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">
+                          {items.length} món · Tổng {formatVnd(total)}
+                        </span>
+                        <span className="text-xs text-slate-600 break-words">
+                          ({items.map((it) => `${it.code}:${formatShortVnd(it.price)}`).join(", ")})
+                        </span>
+                      </div>
+                    )}
+
                     <div
-                      className={`mt-0.5 text-xs font-semibold ${
+                      className={`mt-1 text-xs font-semibold ${
                         isPaid ? "text-emerald-800" : "text-amber-800"
                       }`}
                     >
                       {isPaid
                         ? d.deposit_amount > 0
-                          ? `Đã cọc · ${formatVnd(d.deposit_amount)}`
+                          ? `Đã cọc ${formatVnd(d.deposit_amount)}${
+                              total > d.deposit_amount
+                                ? ` · Còn ${formatVnd(total - d.deposit_amount)}`
+                                : ""
+                            }`
                           : "Đã cọc · Đơn hợp lệ"
                         : "Chờ cọc · Đơn chưa hợp lệ"}
-                      {d.last_host_username ? ` · Live @${d.last_host_username}` : ""}
                     </div>
+
                     {d.note && (
                       <div
-                        className={`mt-1 text-xs ${
+                        className={`mt-0.5 text-xs ${
                           isPaid ? "text-emerald-700" : "text-amber-800"
                         }`}
                       >
@@ -578,8 +848,15 @@ export default function TikTokLiveView({ user, showToast }) {
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between sm:flex-col sm:items-end gap-1.5 shrink-0 pt-1 sm:pt-0 border-t border-black/5 sm:border-0">
+                  <div className="flex items-center justify-between sm:flex-col sm:items-end gap-1.5 shrink-0 pt-1.5 sm:pt-0 border-t border-black/5 sm:border-0">
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyBill(d)}
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 cursor-pointer"
+                      >
+                        Báo đơn
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -629,10 +906,16 @@ export default function TikTokLiveView({ user, showToast }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setNoteTarget({ ...d, deposit_status: st })}
+                      onClick={() => {
+                        setDetailTarget({ ...d, deposit_status: st });
+                        setManualCode("");
+                        setManualPrice(
+                          flatConfig.enabled && flatPriceVnd > 0 ? String(flatPriceVnd / 1000) : ""
+                        );
+                      }}
                       className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer px-1"
                     >
-                      Sửa ghi chú
+                      Chi tiết
                     </button>
                   </div>
                 </div>
@@ -649,7 +932,7 @@ export default function TikTokLiveView({ user, showToast }) {
                   Nhập <strong>@username</strong> đang bật live rồi bấm <strong>Kết nối</strong>.
                 </>
               ) : (
-                "Không có bình luận nào khớp bộ lọc hiện tại."
+                "Không có bình luận nào khớp từ khóa tìm kiếm."
               )}
             </div>
           ) : (
@@ -658,8 +941,10 @@ export default function TikTokLiveView({ user, showToast }) {
               const st = dep.deposit_status;
               const isPaid = st === "deposited";
               const isPending = st === "pending";
-              const amtLabel =
-                dep.deposit_amount > 0 ? ` · ${formatShortVnd(dep.deposit_amount)}` : "";
+              const items = getOrderItems(dep);
+              const total = getOrderTotal(dep);
+              const isThisCommentClaimed = items.some((it) => it.commentId === c.id);
+              const detected = detectItemFromComment(c.comment, flatConfig.enabled, flatPriceVnd);
 
               return (
                 <div
@@ -682,18 +967,52 @@ export default function TikTokLiveView({ user, showToast }) {
                         {formatTime(c.timestamp)}
                       </span>
                     </div>
+
                     <div className="mt-1 text-sm text-slate-800 break-words leading-snug">
                       {c.comment}
                     </div>
-                    {isPending && (
-                      <div className="mt-1 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                        Chờ cọc · Đơn chưa hợp lệ
+
+                    {/* Customer Order Total + Status Badges */}
+                    {(items.length > 0 || isPending) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {items.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailTarget({
+                                ...dep,
+                                unique_id: c.uniqueId,
+                                nickname: c.nickname || dep.nickname,
+                                deposit_status: st,
+                              });
+                              setManualCode("");
+                              setManualPrice(
+                                flatConfig.enabled && flatPriceVnd > 0
+                                  ? String(flatPriceVnd / 1000)
+                                  : ""
+                              );
+                            }}
+                            className="inline-flex items-center rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white cursor-pointer hover:bg-blue-700"
+                          >
+                            {items.length} món · Tổng {formatShortVnd(total)}
+                          </button>
+                        )}
+                        {isPending && (
+                          <span className="inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                            Chờ cọc · Chưa hợp lệ
+                          </span>
+                        )}
                       </div>
                     )}
+
                     {dep.note && (
                       <div
                         className={`mt-1 text-xs font-medium ${
-                          isPaid ? "text-emerald-700" : isPending ? "text-amber-800" : "text-slate-600"
+                          isPaid
+                            ? "text-emerald-700"
+                            : isPending
+                              ? "text-amber-800"
+                              : "text-slate-600"
                         }`}
                       >
                         Ghi chú: {dep.note}
@@ -701,8 +1020,25 @@ export default function TikTokLiveView({ user, showToast }) {
                     )}
                   </div>
 
+                  {/* Mobile-friendly bottom action row */}
                   <div className="flex items-center justify-between sm:flex-col sm:items-end gap-1.5 shrink-0 pt-1.5 sm:pt-0 border-t border-black/5 sm:border-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickClaim(c, detected)}
+                        className={`min-h-[34px] rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isThisCommentClaimed
+                            ? "border-blue-600 bg-blue-600 text-white shadow-xs"
+                            : "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                        }`}
+                      >
+                        {isThisCommentClaimed
+                          ? "✓ Đã chốt"
+                          : detected?.price
+                            ? `+ Chốt ${formatShortVnd(detected.price)}`
+                            : "+ Chốt"}
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -726,6 +1062,7 @@ export default function TikTokLiveView({ user, showToast }) {
                       >
                         Chờ cọc
                       </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -747,22 +1084,27 @@ export default function TikTokLiveView({ user, showToast }) {
                             : "border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
                         }`}
                       >
-                        {isPaid ? `✓ Đã cọc${amtLabel}` : "Đã cọc"}
+                        {isPaid ? "✓ Đã cọc" : "Đã cọc"}
                       </button>
                     </div>
+
                     <button
                       type="button"
-                      onClick={() =>
-                        setNoteTarget({
+                      onClick={() => {
+                        setDetailTarget({
                           ...dep,
                           unique_id: c.uniqueId,
                           nickname: c.nickname || dep.nickname,
                           deposit_status: st,
-                        })
-                      }
+                        });
+                        setManualCode("");
+                        setManualPrice(
+                          flatConfig.enabled && flatPriceVnd > 0 ? String(flatPriceVnd / 1000) : ""
+                        );
+                      }}
                       className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer px-1"
                     >
-                      Ghi chú
+                      Chi tiết
                     </button>
                   </div>
                 </div>
@@ -772,40 +1114,184 @@ export default function TikTokLiveView({ user, showToast }) {
         </div>
       )}
 
-      {/* Note & Deposit Status Modal */}
-      {noteTarget && (
+      {/* Order Detail, Items & Deposit Status Modal */}
+      {detailTarget && liveDetailData && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setNoteTarget(null);
+            if (e.target === e.currentTarget) setDetailTarget(null);
           }}
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                {noteTarget.nickname || `@${noteTarget.unique_id}`}{" "}
-                <span className="text-xs font-normal text-slate-400">@{noteTarget.unique_id}</span>
-              </h3>
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-4 sm:p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900 truncate">
+                  {detailTarget.nickname || `@${detailTarget.unique_id}`}
+                </h3>
+                <p className="text-xs text-slate-400">@{detailTarget.unique_id}</p>
+              </div>
               <button
                 type="button"
-                onClick={() => setNoteTarget(null)}
-                className="text-slate-400 hover:text-slate-700 text-lg cursor-pointer"
+                onClick={() => setDetailTarget(null)}
+                className="text-slate-400 hover:text-slate-700 text-lg cursor-pointer px-1"
               >
                 ✕
               </button>
             </div>
+
+            {/* Order Items & Total Box */}
+            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700">
+                  Các món đã chốt ({getOrderItems(liveDetailData).length} món)
+                </span>
+                <span className="text-sm font-extrabold text-blue-700">
+                  Tổng: {formatVnd(getOrderTotal(liveDetailData))}
+                </span>
+              </div>
+
+              {getOrderItems(liveDetailData).length === 0 ? (
+                <p className="text-xs text-slate-400">Chưa chốt món nào. Thêm nhanh bên dưới:</p>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {getOrderItems(liveDetailData).map((it, idx) => (
+                    <div
+                      key={it.id || idx}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs border border-slate-200/80"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-slate-800">
+                          #{idx + 1} · Mã {it.code}
+                        </span>
+                        {it.comment && it.comment !== it.code && (
+                          <span className="ml-1.5 text-slate-400 truncate">({it.comment})</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <strong className="text-blue-700">{formatVnd(it.price)}</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextItems = getOrderItems(liveDetailData).filter(
+                              (x) => x.id !== it.id
+                            );
+                            saveDepositChange({
+                              uniqueId: liveDetailData.unique_id,
+                              nickname: liveDetailData.nickname,
+                              orderItems: nextItems,
+                            });
+                          }}
+                          className="text-slate-400 hover:text-red-600 font-bold cursor-pointer"
+                          title="Xóa món này"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Manual Add Item Row */}
+              <div className="flex items-center gap-1.5 pt-1">
+                <input
+                  type="text"
+                  value={manualCode}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setManualCode(val);
+                    if (!flatConfig.enabled) {
+                      setManualPrice(val);
+                    }
+                  }}
+                  placeholder="Mã (VD: 65)"
+                  className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={manualPrice}
+                  onChange={(e) => setManualPrice(e.target.value)}
+                  placeholder="Giá (VD: 65k)"
+                  className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const price = parseSmartPrice(manualPrice || manualCode);
+                    if (!price) {
+                      showToast("Nhập mã hoặc giá tiền (VD: 65).");
+                      return;
+                    }
+                    const newItem = {
+                      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      code: manualCode.trim() || formatShortVnd(price),
+                      price,
+                      comment: "",
+                      ts: Date.now(),
+                    };
+                    const nextItems = [...getOrderItems(liveDetailData), newItem];
+                    const nextStatus =
+                      liveDetailData.deposit_status === "none"
+                        ? "pending"
+                        : liveDetailData.deposit_status;
+                    saveDepositChange({
+                      uniqueId: liveDetailData.unique_id,
+                      nickname: liveDetailData.nickname,
+                      depositStatus: nextStatus,
+                      orderItems: nextItems,
+                    });
+                    setManualCode("");
+                    setManualPrice(
+                      flatConfig.enabled && flatPriceVnd > 0 ? String(flatPriceVnd / 1000) : ""
+                    );
+                  }}
+                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer shrink-0"
+                >
+                  + Thêm
+                </button>
+              </div>
+
+              {getOrderItems(liveDetailData).length > 0 && (
+                <div className="flex items-center justify-between pt-1 border-t border-blue-100">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyBill(liveDetailData)}
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                  >
+                    Copy báo đơn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!window.confirm("Xóa toàn bộ các món đã chốt của khách này?")) return;
+                      saveDepositChange({
+                        uniqueId: liveDetailData.unique_id,
+                        nickname: liveDetailData.nickname,
+                        orderItems: [],
+                      });
+                    }}
+                    className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                  >
+                    Xóa hết món
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Deposit Status + Amount + Note Form */}
             <form
-              className="space-y-3.5"
+              className="space-y-3"
               onSubmit={async (e) => {
                 e.preventDefault();
                 await saveDepositChange({
-                  uniqueId: noteTarget.unique_id,
-                  nickname: noteTarget.nickname,
-                  depositStatus: noteTarget.deposit_status || "none",
-                  amount: noteTarget.deposit_amount,
-                  note: noteTarget.note,
+                  uniqueId: detailTarget.unique_id,
+                  nickname: detailTarget.nickname,
+                  depositStatus: detailTarget.deposit_status || "none",
+                  amount: detailTarget.deposit_amount,
+                  note: detailTarget.note,
                 });
-                setNoteTarget(null);
+                setDetailTarget(null);
                 showToast("Đã lưu thông tin khách.");
               }}
             >
@@ -819,13 +1305,13 @@ export default function TikTokLiveView({ user, showToast }) {
                     { id: "pending", label: "Chờ cọc", cls: "border-amber-500 bg-amber-500 text-white" },
                     { id: "deposited", label: "Đã cọc", cls: "border-emerald-600 bg-emerald-600 text-white" },
                   ].map((opt) => {
-                    const active = (noteTarget.deposit_status || "none") === opt.id;
+                    const active = (detailTarget.deposit_status || "none") === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() =>
-                          setNoteTarget((prev) => ({
+                          setDetailTarget((prev) => ({
                             ...prev,
                             deposit_status: opt.id,
                             is_deposited: opt.id === "deposited",
@@ -846,35 +1332,35 @@ export default function TikTokLiveView({ user, showToast }) {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Số tiền cọc (VNĐ, tùy chọn)
+                  Số tiền đã cọc (VNĐ, tùy chọn)
                 </label>
                 <input
                   type="text"
-                  value={noteTarget.deposit_amount || ""}
+                  value={detailTarget.deposit_amount || ""}
                   onChange={(e) =>
-                    setNoteTarget((prev) => ({ ...prev, deposit_amount: e.target.value }))
+                    setDetailTarget((prev) => ({ ...prev, deposit_amount: e.target.value }))
                   }
-                  placeholder="VD: 50k hoặc 100k"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                  placeholder="VD: 50 hoặc 50k"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Ghi chú (SĐT / Mã áo / Đã CK...)
+                  Ghi chú (SĐT / Địa chỉ / Đã CK...)
                 </label>
                 <input
                   type="text"
-                  value={noteTarget.note || ""}
-                  onChange={(e) => setNoteTarget((prev) => ({ ...prev, note: e.target.value }))}
-                  placeholder="VD: 0901xxx - Chốt mã DS-0012"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                  value={detailTarget.note || ""}
+                  onChange={(e) => setDetailTarget((prev) => ({ ...prev, note: e.target.value }))}
+                  placeholder="VD: 0901xxx - Freeship"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 cursor-pointer"
+                className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white hover:bg-blue-700 cursor-pointer"
               >
                 Lưu thông tin
               </button>
