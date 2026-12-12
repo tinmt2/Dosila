@@ -527,12 +527,10 @@ export default function TikTokLiveView({ user, showToast }) {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-1.5">
-                    <strong className="text-sm font-extrabold text-slate-900 break-all">
-                      @{d.unique_id}
+                    <strong className="text-sm font-extrabold text-slate-900 break-words">
+                      {d.nickname || `@${d.unique_id}`}
                     </strong>
-                    {d.nickname && (
-                      <span className="text-xs text-slate-500">{d.nickname}</span>
-                    )}
+                    <span className="text-xs text-slate-400 break-all">@{d.unique_id}</span>
                   </div>
                   <div className="mt-0.5 text-xs font-semibold text-emerald-800">
                     {d.deposit_amount > 0 ? formatVnd(d.deposit_amount) : "Đã cọc"}
@@ -603,12 +601,10 @@ export default function TikTokLiveView({ user, showToast }) {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-1.5">
-                      <strong className="text-sm font-extrabold text-slate-900 break-all">
-                        @{c.uniqueId}
+                      <strong className="text-sm font-extrabold text-slate-900 break-words">
+                        {c.nickname || `@${c.uniqueId}`}
                       </strong>
-                      {c.nickname && normalizeUsername(c.nickname) !== c.uniqueId && (
-                        <span className="text-xs text-slate-500">{c.nickname}</span>
-                      )}
+                      <span className="text-xs text-slate-400 break-all">@{c.uniqueId}</span>
                       <span className="ml-auto text-[11px] text-slate-400">
                         {formatTime(c.timestamp)}
                       </span>
