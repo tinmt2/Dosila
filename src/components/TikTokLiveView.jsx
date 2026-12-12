@@ -73,7 +73,10 @@ function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
     .trim()
     .replace(/\b\d+\s*m\s*\d+\b/gi, " ")
     .replace(/(?:^|[\s,.;:!?()\-+])m[4-9]\d?(?=$|[\s,.;:!?()\-+])/gi, " ")
-    .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|ký|ki|cm|mm|ngày|tháng|năm|tuổi|giờ|phút)\b/gi, " ");
+    .replace(
+      /\b\d+(?:[.,]\d+)?\s*(?:kg|ký|ki|cm|mm|ngày|tháng|năm|tuổi|giờ|phút|áo|cái|chiếc|món|bộ|đôi|mẫu)\b/gi,
+      " "
+    );
 
   // 1. Ưu tiên cú pháp 1 chữ cái + số >= 10 (VD: A35, s29, D40k) => số phía sau là giá sale
   const saleMatch = cleaned.match(
@@ -107,10 +110,10 @@ function detectItemFromComment(commentText, flatEnabled, flatPriceVnd) {
     return { code: "", price: flatPriceVnd, isSale: false };
   }
 
-  // Chế độ mặc định: Mã = Giá (VD: 65 -> 65k)
+  // Chế độ mặc định: Mã = Giá (VD: 65 -> 65k), chỉ bắt giá >= 10k để tránh nhầm số 1..9
   if (!validNumToken) return null;
   const price = parseSmartPrice(validNumToken);
-  if (!price) return null;
+  if (!price || price < 10000) return null;
   const code = validNumToken.replace(/k$/i, "");
   return { code, price, isSale: false };
 }
