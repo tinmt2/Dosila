@@ -3,7 +3,7 @@ import express from "express";
 import http from "http";
 import cors from "cors";
 import { Server } from "socket.io";
-import { TikTokLiveConnection, SignConfig } from "tiktok-live-connector";
+import { TikTokLiveConnection, SignConfig, WebcastEvent } from "tiktok-live-connector";
 
 const EULER_KEY = (process.env.EULERSTREAM_API_KEY || "").trim();
 if (EULER_KEY) {
@@ -78,20 +78,37 @@ function getOrCreateRoom(username) {
     viewerCount: 0,
   };
 
-  connection.on("chat", (data) => {
+  let loggedSampleChat = false;
+
+  connection.on(WebcastEvent.CHAT, (data) => {
+    const u = data.user || {};
+    if (!loggedSampleChat) {
+      loggedSampleChat = true;
+      console.log("[Sample CHAT keys]", Object.keys(data), "user keys:", Object.keys(u));
+    }
+
+    const userId = String(data.userId || u.userId || "");
+    const nickname = String(data.nickname || u.nickname || "").trim();
+    const rawUniqueId = data.uniqueId || u.uniqueId || u.displayId || userId || nickname;
+    const commentText =
+      data.comment ||
+      data.content ||
+      data.text ||
+      (data.emotes?.length ? "[Nhãn dán / Emote]" : "");
+
     io.to(username).emit("new-comment", {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      userId: String(data.userId || ""),
-      uniqueId: normalizeUsername(data.uniqueId || data.user?.uniqueId || ""),
-      nickname: data.nickname || data.user?.nickname || data.uniqueId || "Khách",
-      avatar: data.profilePictureUrl || data.user?.profilePictureUrl || "",
-      comment: data.comment || "",
+      userId,
+      uniqueId: normalizeUsername(rawUniqueId) || normalizeUsername(nickname) || "khach",
+      nickname: nickname || rawUniqueId || "Khách",
+      avatar: data.profilePictureUrl || u.profilePictureUrl || "",
+      comment: String(commentText || ""),
       hostUsername: username,
       timestamp: Date.now(),
     });
   });
 
-  connection.on("roomUser", (data) => {
+  connection.on(WebcastEvent.ROOM_USER, (data) => {
     entry.viewerCount = Number(data.viewerCount || 0);
     io.to(username).emit("viewer-count", {
       username,
@@ -99,7 +116,7 @@ function getOrCreateRoom(username) {
     });
   });
 
-  connection.on("streamEnd", () => {
+  connection.on(WebcastEvent.STREAM_END, () => {
     entry.connected = false;
     io.to(username).emit("live-status", {
       status: "ended",
