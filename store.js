@@ -296,6 +296,22 @@ window.DosilaStore = (() => {
     return order;
   }
 
+  async function confirmOrder(order) {
+    const sb = initClient();
+    const { error: ordErr } = await sb
+      .from("orders")
+      .update({ status: "completed" })
+      .eq("id", order.id);
+    if (ordErr) throw ordErr;
+
+    if (order.product_id) {
+      await sb
+        .from("products")
+        .update({ status: "sold", sold_at: new Date().toISOString() })
+        .eq("id", order.product_id);
+    }
+  }
+
   async function returnOrder(order) {
     const sb = initClient();
     const { error: ordErr } = await sb
@@ -369,6 +385,7 @@ window.DosilaStore = (() => {
     deleteProduct,
     listOrders,
     quickSellProduct,
+    confirmOrder,
     returnOrder,
     listExpenses,
     createExpense,

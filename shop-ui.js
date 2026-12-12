@@ -763,18 +763,29 @@
       ordersList.innerHTML = shownOrders
         .map((o) => {
           const isReturned = o.status === "returned";
+          const isPending = o.status === "pending";
           const itemProfit = (o.sold_price || 0) - (o.cost_price || 0);
           return `
-            <div class="record-item">
+            <div class="record-item" style="${isPending ? "border-color:#f59e0b;background:#fffbeb;" : ""}">
               <div class="record-main">
-                <div class="record-title">${escapeHtml(o.product_code || "SP")} • ${escapeHtml(o.customer_name || "Khách lẻ")}</div>
-                <div class="record-meta">${escapeHtml(o.channel)} • ${formatDateVi(o.created_at)}${o.note ? ` • ${escapeHtml(o.note)}` : ""}</div>
+                <div class="record-title">
+                  ${isPending ? "🆕 " : ""}${escapeHtml(o.product_code || "SP")} • ${escapeHtml(o.customer_name || "Khách lẻ")}
+                </div>
+                <div class="record-meta">
+                  ${escapeHtml(o.channel)}${o.customer_contact ? ` • ${escapeHtml(o.customer_contact)}` : ""} • ${formatDateVi(o.created_at)}${o.note ? ` • ${escapeHtml(o.note)}` : ""}
+                </div>
               </div>
               <div class="record-right">
                 <strong style="color:${isReturned ? "#9ca3af" : "#111827"};${isReturned ? "text-decoration:line-through" : ""}">${Store.formatVnd(o.sold_price)}</strong>
                 ${
                   isReturned
-                    ? `<span class="record-meta">Đã hoàn hàng</span>`
+                    ? `<span class="record-meta">Đã hủy / hoàn</span>`
+                    : isPending
+                    ? `<span class="record-meta" style="color:#d97706;font-weight:700">Chờ xác nhận</span>
+                       <div style="display:flex;gap:4px;">
+                         <button type="button" class="btn btn-primary btn-xs confirm-order-btn" data-id="${o.id}">✅ Xác nhận bán</button>
+                         <button type="button" class="btn btn-secondary btn-xs return-order-btn" data-id="${o.id}">↩️ Hủy</button>
+                       </div>`
                     : `<span class="record-meta" style="color:#059669">Lãi +${Store.formatShortVnd(itemProfit)}</span>
                        <button type="button" class="btn btn-secondary btn-xs return-order-btn" data-id="${o.id}">↩️ Hoàn hàng</button>`
                 }
@@ -783,6 +794,26 @@
           `;
         })
         .join("");
+
+      ordersList.querySelectorAll(".confirm-order-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const order = state.orders.find((x) => x.id === btn.dataset.id);
+          if (!order) return;
+          try {
+            await Store.confirmOrder(order);
+            order.status = "completed";
+            const prod = state.products.find((x) => x.id === order.product_id);
+            if (prod) {
+              prod.status = "sold";
+              prod.sold_at = new Date().toISOString();
+            }
+            renderAllShopViews();
+            toast(`✅ Đã xác nhận đơn ${order.product_code} — đã cộng vào Doanh thu!`);
+          } catch (err) {
+            toast("Lỗi xác nhận đơn: " + err.message);
+          }
+        });
+      });
 
       ordersList.querySelectorAll(".return-order-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {

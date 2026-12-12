@@ -3,4 +3,7 @@
 window.DOSILA_CONFIG = {
   SUPABASE_URL: "https://idcxyjdvxwbzzifxacfv.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_kZwo0tHIbE__jQYw9iGgBw_FX6TJvXX",
+  SHOP_NAME: "Dosila — Shop Đồ Si Tuyển",
+  SHOP_TAGLINE: "Mỗi mẫu chỉ có 1 chiếc duy nhất • Cập nhật theo kho thực tế",
+  ZALO_PHONE: "", // Điền SĐT Zalo của bạn vào đây, VD: "0912345678"
 };
