@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { io } from "socket.io-client";
 import {
   getLiveServerUrl,
-  saveLiveServerUrl,
   listLiveAccounts,
   saveLiveAccount,
   deleteLiveAccount,
@@ -51,17 +50,13 @@ function loadLocalAccounts() {
 export default function TikTokLiveView({ user, showToast }) {
   const socketRef = useRef(null);
   const keepAliveRef = useRef(null);
-  const demoTimerRef = useRef(null);
   const supabaseReadyRef = useRef(false);
 
   const [usernameInput, setUsernameInput] = useState("");
   const [connectedUsername, setConnectedUsername] = useState("");
-  const [status, setStatus] = useState("offline"); // offline | connecting | connected | demo | error
+  const [status, setStatus] = useState("offline"); // offline | connecting | connected | error
   const [statusText, setStatusText] = useState("Chưa kết nối");
   const [viewerCount, setViewerCount] = useState(0);
-
-  const [serverUrl, setServerUrl] = useState(() => getLiveServerUrl());
-  const [serverConfigOpen, setServerConfigOpen] = useState(() => !getLiveServerUrl());
 
   const [accounts, setAccounts] = useState(() => loadLocalAccounts());
   const [depositsMap, setDepositsMap] = useState(() => loadLocalDeposits());
@@ -115,7 +110,6 @@ export default function TikTokLiveView({ user, showToast }) {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (demoTimerRef.current) clearInterval(demoTimerRef.current);
       if (keepAliveRef.current) clearInterval(keepAliveRef.current);
       if (socketRef.current) socketRef.current.disconnect();
     };
@@ -179,13 +173,6 @@ export default function TikTokLiveView({ user, showToast }) {
     [connectedUsername, getDepositInfo, showToast, user]
   );
 
-  const stopDemo = () => {
-    if (demoTimerRef.current) {
-      clearInterval(demoTimerRef.current);
-      demoTimerRef.current = null;
-    }
-  };
-
   const stopKeepAlive = () => {
     if (keepAliveRef.current) {
       clearInterval(keepAliveRef.current);
@@ -194,7 +181,6 @@ export default function TikTokLiveView({ user, showToast }) {
   };
 
   const disconnectLive = useCallback(() => {
-    stopDemo();
     stopKeepAlive();
     if (socketRef.current) {
       if (connectedUsername) {
@@ -219,12 +205,10 @@ export default function TikTokLiveView({ user, showToast }) {
 
       const url = getLiveServerUrl();
       if (!url) {
-        setServerConfigOpen(true);
-        showToast("Chưa có URL máy chủ đọc Live (Render). Dán URL bên dưới hoặc bấm 'Chạy thử'.");
+        showToast("Chưa cấu hình máy chủ đọc Live.");
         return;
       }
 
-      stopDemo();
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
@@ -304,50 +288,6 @@ export default function TikTokLiveView({ user, showToast }) {
     [showToast, usernameInput]
   );
 
-  function startDemoMode() {
-    disconnectLive();
-    setConnectedUsername("dosila.demo");
-    setStatus("demo");
-    setStatusText("Chế độ chạy thử (Demo)");
-    showToast("Đang chạy thử bình luận mẫu — bấm tick Đã cọc để test ngay.");
-
-    const sampleUsers = [
-      { uniqueId: "minhanh_99", nickname: "Minh Anh" },
-      { uniqueId: "khanhlinh.shop", nickname: "Khánh Linh" },
-      { uniqueId: "tuan_nguyen24", nickname: "Tuấn Nguyễn" },
-      { uniqueId: "ha_phuong_dn", nickname: "Hà Phương" },
-      { uniqueId: "ducanh_vintage", nickname: "Đức Anh" },
-    ];
-    const sampleComments = [
-      "Chốt mã 01 nha shop ơi!",
-      "Áo này dài rộng bao nhiêu vậy shop?",
-      "Mình mới chuyển cọc 50k rồi nha shop kiểm tra giúp mình",
-      "Lấy chiếc áo đen phía sau ạ, chốt luôn!",
-      "Cho xem lại cận chất vải với ạ",
-      "Chốt mã 05, mình đã cọc hôm qua rồi nha",
-      "Còn size L không shop ơi?",
-    ];
-
-    const pushOne = () => {
-      const u = sampleUsers[Math.floor(Math.random() * sampleUsers.length)];
-      const text = sampleComments[Math.floor(Math.random() * sampleComments.length)];
-      setComments((prev) => [
-        {
-          id: `demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          uniqueId: u.uniqueId,
-          nickname: u.nickname,
-          comment: text,
-          timestamp: Date.now(),
-        },
-        ...prev.slice(0, MAX_COMMENTS - 1),
-      ]);
-    };
-
-    pushOne();
-    pushOne();
-    demoTimerRef.current = setInterval(pushOne, 3200);
-  }
-
   async function handleSaveAccount() {
     const clean = normalizeUsername(usernameInput);
     if (!clean) {
@@ -376,16 +316,6 @@ export default function TikTokLiveView({ user, showToast }) {
       showToast(`Đã xóa @${acc.username} khỏi danh sách nhanh.`);
     } catch (err) {
       showToast("Lỗi xóa nick: " + err.message);
-    }
-  }
-
-  function handleSaveServerUrl() {
-    saveLiveServerUrl(serverUrl);
-    if (serverUrl.trim()) {
-      setServerConfigOpen(false);
-      showToast("Đã lưu URL máy chủ đọc Live.");
-    } else {
-      showToast("Đã xóa URL máy chủ.");
     }
   }
 
@@ -426,53 +356,35 @@ export default function TikTokLiveView({ user, showToast }) {
       .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
   }, [depositsMap, search]);
 
-  const isLiveActive = status === "connected" || status === "connecting" || status === "demo";
+  const isLiveActive = status === "connected" || status === "connecting";
 
   const statusBadgeClass =
     status === "connected"
       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
       : status === "connecting"
         ? "bg-amber-50 text-amber-700 border-amber-200"
-        : status === "demo"
-          ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-          : status === "error"
-            ? "bg-red-50 text-red-700 border-red-200"
-            : "bg-slate-100 text-slate-600 border-slate-200";
+        : status === "error"
+          ? "bg-red-50 text-red-700 border-red-200"
+          : "bg-slate-100 text-slate-600 border-slate-200";
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-5 pb-24 md:px-8 md:py-7 md:pb-10">
-      {/* Page Header */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl md:text-2xl font-extrabold text-slate-900">
-            TikTok Live — Kiểm soát cọc
-          </h2>
-          <p className="mt-0.5 text-xs md:text-sm text-slate-500">
-            Đọc bình luận realtime &amp; tick đánh dấu khách đã cọc theo từng user
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${statusBadgeClass}`}
-          >
-            {statusText}
-            {status === "connected" && viewerCount > 0 ? ` · ${viewerCount} xem` : ""}
-          </span>
-          <button
-            type="button"
-            onClick={startDemoMode}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            Chạy thử
-          </button>
-        </div>
+    <div className="mx-auto w-full max-w-5xl px-3 py-3 pb-24 md:px-8 md:py-6 md:pb-10">
+      {/* Compact Header */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-lg md:text-2xl font-extrabold text-slate-900">TikTok Live</h2>
+        <span
+          className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-bold ${statusBadgeClass}`}
+        >
+          {statusText}
+          {status === "connected" && viewerCount > 0 ? ` · ${viewerCount} xem` : ""}
+        </span>
       </div>
 
-      {/* Connect Card */}
-      <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-1 min-w-[200px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3 focus-within:border-blue-500 focus-within:bg-white">
-            <span className="font-bold text-slate-400 mr-1">@</span>
+      {/* Compact Connect Card */}
+      <div className="mb-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs space-y-2.5">
+        <div className="flex items-center gap-1.5">
+          <div className="flex flex-1 min-w-0 items-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 focus-within:border-blue-500 focus-within:bg-white">
+            <span className="font-bold text-slate-400 mr-1 text-sm">@</span>
             <input
               type="text"
               value={usernameInput}
@@ -483,8 +395,8 @@ export default function TikTokLiveView({ user, showToast }) {
                   connectToLive();
                 }
               }}
-              placeholder="Nhập username TikTok đang live..."
-              className="w-full bg-transparent py-2.5 text-sm text-slate-900 outline-none"
+              placeholder="Username đang live..."
+              className="w-full min-w-0 bg-transparent py-2 text-sm text-slate-900 outline-none"
             />
           </div>
 
@@ -492,7 +404,7 @@ export default function TikTokLiveView({ user, showToast }) {
             <button
               type="button"
               onClick={() => connectToLive()}
-              className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-blue-700 cursor-pointer"
+              className="rounded-xl bg-blue-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm hover:bg-blue-700 cursor-pointer shrink-0"
             >
               Kết nối
             </button>
@@ -501,9 +413,9 @@ export default function TikTokLiveView({ user, showToast }) {
               type="button"
               onClick={() => {
                 disconnectLive();
-                showToast("Đã ngắt kết nối phòng live.");
+                showToast("Đã ngắt kết nối.");
               }}
-              className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+              className="rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0"
             >
               Ngắt
             </button>
@@ -512,20 +424,17 @@ export default function TikTokLiveView({ user, showToast }) {
           <button
             type="button"
             onClick={handleSaveAccount}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+            title="Lưu nick để đổi nhanh 1 chạm"
           >
-            + Lưu nick
+            + Lưu
           </button>
         </div>
 
-        {/* Saved Accounts 1-tap switch */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {accounts.length === 0 ? (
-            <span className="text-xs text-slate-400">
-              Nhập @username rồi bấm <strong>+ Lưu nick</strong> để lần sau đổi nick 1 chạm.
-            </span>
-          ) : (
-            accounts.map((acc) => {
+        {/* Saved Accounts (only shown when user has saved at least 1 nick) */}
+        {accounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {accounts.map((acc) => {
               const active = connectedUsername === acc.username;
               return (
                 <div
@@ -539,74 +448,39 @@ export default function TikTokLiveView({ user, showToast }) {
                   <button
                     type="button"
                     onClick={() => connectToLive(acc.username)}
-                    className="px-3 py-1 cursor-pointer"
+                    className="px-2.5 py-1 cursor-pointer"
                   >
                     @{acc.username}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteAccount(acc)}
-                    className="pr-2.5 pl-0.5 text-slate-400 hover:text-red-600 cursor-pointer"
-                    title="Xóa nick đã lưu"
+                    className="pr-2 pl-0.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                    title="Xóa nick"
                   >
                     ×
                   </button>
                 </div>
               );
-            })
-          )}
-        </div>
-
-        {/* Server URL Config */}
-        <div className="border-t border-dashed border-slate-200 pt-2.5">
-          <button
-            type="button"
-            onClick={() => setServerConfigOpen((v) => !v)}
-            className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-          >
-            {serverConfigOpen ? "▾" : "▸"} Cấu hình máy chủ đọc Live (Render URL)
-            {getLiveServerUrl() && !serverConfigOpen ? ` — ${getLiveServerUrl()}` : ""}
-          </button>
-          {serverConfigOpen && (
-            <div className="mt-2 space-y-1.5">
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  placeholder="https://dosila-tiktok-live.onrender.com"
-                  className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveServerUrl}
-                  className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
-                >
-                  Lưu URL
-                </button>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Deploy thư mục <code>tiktok-live-server</code> lên Render.com (miễn phí), rồi dán link vào đây.
-              </p>
-            </div>
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </div>
 
       {/* Filters & Search */}
-      <div className="mb-3 space-y-2.5">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="mb-3 space-y-2">
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           {[
             { id: "all", label: `Tất cả (${counts.all})` },
             { id: "unpaid", label: `Chưa cọc (${counts.unpaid})` },
             { id: "paid", label: `Đã cọc (${counts.paid})` },
-            { id: "customers", label: `DS khách đã cọc (${counts.customers})` },
+            { id: "customers", label: `Khách cọc (${counts.customers})` },
           ].map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setFilter(p.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`rounded-full px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 filter === p.id
                   ? "bg-blue-600 text-white shadow-xs"
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -617,23 +491,23 @@ export default function TikTokLiveView({ user, showToast }) {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm @username hoặc nội dung bình luận..."
-            className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
+            placeholder="Tìm @username hoặc bình luận..."
+            className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500"
           />
           <button
             type="button"
             onClick={() => {
               setComments([]);
-              showToast("Đã xóa bình luận trên màn hình (danh sách Đã cọc vẫn giữ nguyên).");
+              showToast("Đã dọn màn hình (danh sách Đã cọc vẫn giữ nguyên).");
             }}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
           >
-            Xóa màn hình
+            Dọn
           </button>
         </div>
       </div>
@@ -705,9 +579,7 @@ export default function TikTokLiveView({ user, showToast }) {
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
               {comments.length === 0 ? (
                 <>
-                  Nhập <strong>@username</strong> nick TikTok đang bật live rồi bấm{" "}
-                  <strong>Kết nối</strong>, hoặc bấm <strong>Chạy thử</strong> ở góc phải để test
-                  ngay.
+                  Nhập <strong>@username</strong> đang bật live rồi bấm <strong>Kết nối</strong>.
                 </>
               ) : (
                 "Không có bình luận nào khớp bộ lọc hiện tại."
