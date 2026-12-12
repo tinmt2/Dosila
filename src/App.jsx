@@ -301,7 +301,7 @@ function AdminApp() {
   const getBatchName = (id) => batches.find((b) => b.id === id)?.name || "Lẻ / Không kiện";
 
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row bg-[#f4f6fb]">
+    <div className="flex min-h-dvh flex-col md:flex-row bg-[#f4f6fb] overflow-x-hidden">
       {/* Hidden Global Photo Inputs */}
       <input
         ref={cameraInputRef}
