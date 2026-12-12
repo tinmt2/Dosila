@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Dosila Admin — Quản Lý Shop Đồ Si</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -183,36 +186,54 @@
             </div>
 
             <div class="kpi-grid">
-              <div class="kpi-card">
-                <span class="kpi-label">Doanh thu</span>
+              <div class="kpi-card kpi-blue">
+                <div class="kpi-top">
+                  <span class="kpi-label">Doanh thu</span>
+                  <span class="kpi-icon-badge">💰</span>
+                </div>
                 <strong class="kpi-value" id="kpiRevenue">0đ</strong>
                 <span class="kpi-sub" id="kpiOrderCount">0 đơn hoàn thành</span>
               </div>
-              <div class="kpi-card">
-                <span class="kpi-label">Tiền vốn hàng bán</span>
+              <div class="kpi-card kpi-slate">
+                <div class="kpi-top">
+                  <span class="kpi-label">Tiền vốn hàng bán</span>
+                  <span class="kpi-icon-badge">🏷️</span>
+                </div>
                 <strong class="kpi-value" id="kpiCogs">0đ</strong>
                 <span class="kpi-sub" id="kpiStockValue">Tồn kho: 0đ</span>
               </div>
-              <div class="kpi-card">
-                <span class="kpi-label">Chi phí khác</span>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-top">
+                  <span class="kpi-label">Chi phí khác</span>
+                  <span class="kpi-icon-badge">🧾</span>
+                </div>
                 <strong class="kpi-value" id="kpiExpenses">0đ</strong>
                 <span class="kpi-sub">Túi gói, ads, ship bù...</span>
               </div>
               <div class="kpi-card kpi-highlight">
-                <span class="kpi-label">Lãi ròng thực tế</span>
+                <div class="kpi-top">
+                  <span class="kpi-label">Lãi ròng thực tế</span>
+                  <span class="kpi-icon-badge">📈</span>
+                </div>
                 <strong class="kpi-value" id="kpiProfit">0đ</strong>
                 <span class="kpi-sub" id="kpiMargin">Biên lãi: 0%</span>
               </div>
             </div>
 
-            <div class="rev-section">
-              <h3 class="section-heading">🧾 Đơn hàng gần đây</h3>
-              <div id="ordersList" class="record-list"></div>
-            </div>
+            <div class="dashboard-split">
+              <div class="rev-section rev-card">
+                <div class="section-head-row">
+                  <h3 class="section-heading">🧾 Đơn hàng gần đây</h3>
+                </div>
+                <div id="ordersList" class="record-list"></div>
+              </div>
 
-            <div class="rev-section">
-              <h3 class="section-heading">💸 Chi phí phát sinh</h3>
-              <div id="expensesList" class="record-list"></div>
+              <div class="rev-section rev-card">
+                <div class="section-head-row">
+                  <h3 class="section-heading">💸 Chi phí phát sinh</h3>
+                </div>
+                <div id="expensesList" class="record-list"></div>
+              </div>
             </div>
           </div>
         </div>
