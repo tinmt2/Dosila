@@ -3,7 +3,15 @@ import express from "express";
 import http from "http";
 import cors from "cors";
 import { Server } from "socket.io";
-import { TikTokLiveConnection } from "tiktok-live-connector";
+import { TikTokLiveConnection, SignConfig } from "tiktok-live-connector";
+
+const EULER_KEY = (process.env.EULERSTREAM_API_KEY || "").trim();
+if (EULER_KEY) {
+  SignConfig.apiKey = EULER_KEY;
+  console.log("[EulerStream] Đã nạp EULERSTREAM_API_KEY.");
+} else {
+  console.warn("[EulerStream] Chưa có EULERSTREAM_API_KEY, đang dùng hạn mức công cộng.");
+}
 
 const app = express();
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "*";
@@ -16,6 +24,7 @@ app.get("/", (_req, res) => {
   res.json({
     service: "dosila-tiktok-live-server",
     status: "ok",
+    hasSignApiKey: Boolean(EULER_KEY),
     activeRooms: Array.from(activeRooms.keys()),
   });
 });
@@ -57,8 +66,8 @@ function getOrCreateRoom(username) {
   if (activeRooms.has(username)) return activeRooms.get(username);
 
   const options = {};
-  if (process.env.EULERSTREAM_API_KEY) {
-    options.signApiKey = process.env.EULERSTREAM_API_KEY.trim();
+  if (EULER_KEY) {
+    options.signApiKey = EULER_KEY;
   }
 
   const connection = new TikTokLiveConnection(username, options);
