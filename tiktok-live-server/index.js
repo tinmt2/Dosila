@@ -1,0 +1,202 @@
+import "dotenv/config";
+import express from "express";
+import http from "http";
+import cors from "cors";
+import { Server } from "socket.io";
+import { TikTokLiveConnection } from "tiktok-live-connector";
+
+const app = express();
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "*";
+
+app.use(cors({ origin: ALLOWED_ORIGIN === "*" ? true : ALLOWED_ORIGIN.split(",").map((s) => s.trim()) }));
+app.use(express.json());
+
+// Endpoint để kiểm tra và giữ server Render không ngủ trong lúc live
+app.get("/", (_req, res) => {
+  res.json({
+    service: "dosila-tiktok-live-server",
+    status: "ok",
+    activeRooms: Array.from(activeRooms.keys()),
+  });
+});
+
+app.get("/health", (_req, res) => {
+  res.json({ ok: true, ts: Date.now() });
+});
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: ALLOWED_ORIGIN === "*" ? true : ALLOWED_ORIGIN.split(",").map((s) => s.trim()),
+    methods: ["GET", "POST"],
+  },
+});
+
+// Map<username, { connection, connected, roomId, viewerCount }>
+const activeRooms = new Map();
+
+function normalizeUsername(raw) {
+  return String(raw || "").replace(/^@/, "").trim().toLowerCase();
+}
+
+function cleanupRoomIfEmpty(username) {
+  const roomSockets = io.sockets.adapter.rooms.get(username);
+  if (!roomSockets || roomSockets.size === 0) {
+    const entry = activeRooms.get(username);
+    if (entry) {
+      try {
+        entry.connection.disconnect();
+      } catch (_) {}
+      activeRooms.delete(username);
+      console.log(`[Room ${username}] Đã ngắt kết nối (không còn người xem).`);
+    }
+  }
+}
+
+function getOrCreateRoom(username) {
+  if (activeRooms.has(username)) return activeRooms.get(username);
+
+  const options = {};
+  if (process.env.EULERSTREAM_API_KEY) {
+    options.signApiKey = process.env.EULERSTREAM_API_KEY.trim();
+  }
+
+  const connection = new TikTokLiveConnection(username, options);
+  const entry = {
+    connection,
+    connected: false,
+    roomId: null,
+    viewerCount: 0,
+  };
+
+  connection.on("chat", (data) => {
+    io.to(username).emit("new-comment", {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      userId: String(data.userId || ""),
+      uniqueId: normalizeUsername(data.uniqueId || data.user?.uniqueId || ""),
+      nickname: data.nickname || data.user?.nickname || data.uniqueId || "Khách",
+      avatar: data.profilePictureUrl || data.user?.profilePictureUrl || "",
+      comment: data.comment || "",
+      hostUsername: username,
+      timestamp: Date.now(),
+    });
+  });
+
+  connection.on("roomUser", (data) => {
+    entry.viewerCount = Number(data.viewerCount || 0);
+    io.to(username).emit("viewer-count", {
+      username,
+      viewerCount: entry.viewerCount,
+    });
+  });
+
+  connection.on("streamEnd", () => {
+    entry.connected = false;
+    io.to(username).emit("live-status", {
+      status: "ended",
+      username,
+      message: `Phiên live @${username} đã kết thúc.`,
+    });
+    activeRooms.delete(username);
+  });
+
+  connection.on("disconnected", () => {
+    entry.connected = false;
+    io.to(username).emit("live-status", {
+      status: "disconnected",
+      username,
+      message: `Đã ngắt kết nối phòng live @${username}.`,
+    });
+  });
+
+  activeRooms.set(username, entry);
+  return entry;
+}
+
+io.on("connection", (socket) => {
+  socket.data.currentRoom = null;
+
+  socket.on("join-live", async ({ username }) => {
+    const cleanUser = normalizeUsername(username);
+    if (!cleanUser) {
+      socket.emit("live-status", { status: "error", message: "Vui lòng nhập @username TikTok." });
+      return;
+    }
+
+    // Rời phòng cũ nếu đang nghe nick khác
+    if (socket.data.currentRoom && socket.data.currentRoom !== cleanUser) {
+      const prev = socket.data.currentRoom;
+      socket.leave(prev);
+      cleanupRoomIfEmpty(prev);
+    }
+
+    socket.join(cleanUser);
+    socket.data.currentRoom = cleanUser;
+
+    const entry = getOrCreateRoom(cleanUser);
+    if (entry.connected) {
+      socket.emit("live-status", {
+        status: "connected",
+        username: cleanUser,
+        roomId: entry.roomId,
+        viewerCount: entry.viewerCount,
+      });
+      return;
+    }
+
+    socket.emit("live-status", {
+      status: "connecting",
+      username: cleanUser,
+      message: `Đang kết nối tới @${cleanUser}...`,
+    });
+
+    try {
+      const state = await entry.connection.connect();
+      entry.connected = true;
+      entry.roomId = state?.roomId || null;
+      io.to(cleanUser).emit("live-status", {
+        status: "connected",
+        username: cleanUser,
+        roomId: entry.roomId,
+        viewerCount: entry.viewerCount,
+      });
+      console.log(`[Room ${cleanUser}] Kết nối thành công (roomId: ${entry.roomId})`);
+    } catch (err) {
+      activeRooms.delete(cleanUser);
+      socket.emit("live-status", {
+        status: "error",
+        username: cleanUser,
+        message: err?.message || `Không kết nối được @${cleanUser} (kiểm tra xem nick đã bật live chưa).`,
+      });
+    }
+  });
+
+  socket.on("leave-live", ({ username }) => {
+    const cleanUser = normalizeUsername(username || socket.data.currentRoom);
+    if (!cleanUser) return;
+    socket.leave(cleanUser);
+    if (socket.data.currentRoom === cleanUser) {
+      socket.data.currentRoom = null;
+    }
+    cleanupRoomIfEmpty(cleanUser);
+    socket.emit("live-status", { status: "disconnected", username: cleanUser });
+  });
+
+  // Đồng bộ trạng thái tick cọc giữa nhiều máy đang cùng xem 1 phiên live
+  socket.on("deposit-changed", ({ username, deposit }) => {
+    const cleanUser = normalizeUsername(username || socket.data.currentRoom);
+    if (!cleanUser || !deposit) return;
+    socket.to(cleanUser).emit("deposit-updated", deposit);
+  });
+
+  socket.on("disconnect", () => {
+    if (socket.data.currentRoom) {
+      cleanupRoomIfEmpty(socket.data.currentRoom);
+    }
+  });
+});
+
+const PORT = process.env.PORT || 4000;
+server.listen(PORT, () => {
+  console.log(`Dosila TikTok Live Server đang chạy tại port ${PORT}`);
+});
