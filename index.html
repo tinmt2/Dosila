@@ -13,8 +13,8 @@
       <div class="brand">
         <div class="brand-icon">👕</div>
         <div>
-          <h1>Dosila</h1>
-          <p class="subtitle">Chụp ảnh gắn thông số &amp; quản lý kho đồ si</p>
+          <h1>Dosila <span class="brand-tag">Admin</span></h1>
+          <p class="subtitle">Quản lý kho đồ si &amp; chụp ảnh gắn thông số</p>
         </div>
       </div>
 
@@ -66,15 +66,34 @@
       <main class="workspace">
         <!-- Canvas Stage -->
         <section class="stage-wrap" id="dropZone">
-          <div class="empty-state" id="emptyState">
-            <div class="empty-icon">🖼️</div>
-            <h2>Chụp hoặc chọn ảnh áo</h2>
-            <p>Chụp trực tiếp bằng camera điện thoại, chọn từ thư viện hoặc kéo thả ảnh vào đây (JPG, PNG, WebP, HEIC)</p>
-            <div class="empty-actions">
-              <label class="btn btn-primary btn-lg" for="cameraInput">📷 Chụp ảnh ngay</label>
-              <label class="btn btn-secondary btn-lg" for="imageInput">📁 Chọn ảnh từ máy</label>
+          <div class="empty-state studio-picker" id="emptyState">
+            <div class="studio-badge">✨ Dosila Studio</div>
+            <h2>Nhập mẫu áo mới</h2>
+            <p class="studio-sub">Chọn chụp trực tiếp bằng camera hoặc tải ảnh có sẵn từ máy để gắn số đo &amp; lưu kho</p>
+
+            <div class="picker-cards">
+              <label class="picker-card picker-card-camera" for="cameraInput">
+                <div class="picker-icon">📷</div>
+                <div class="picker-text">
+                  <strong>Chụp ảnh trực tiếp</strong>
+                  <span>Mở camera chụp áo ngay</span>
+                </div>
+                <span class="picker-arrow">→</span>
+              </label>
+
+              <label class="picker-card picker-card-upload" for="imageInput">
+                <div class="picker-icon">🖼️</div>
+                <div class="picker-text">
+                  <strong>Tải ảnh từ máy</strong>
+                  <span>JPG, PNG, WebP, HEIC iPhone</span>
+                </div>
+                <span class="picker-arrow">→</span>
+              </label>
             </div>
-            <p class="hint">Mẹo: Trên máy tính bạn có thể nhấn <strong>Ctrl + V</strong> để dán ảnh trực tiếp từ clipboard.</p>
+
+            <div class="studio-drop-hint hint">
+              💡 Mẹo máy tính: Kéo thả ảnh vào đây hoặc nhấn <strong>Ctrl + V</strong> để dán nhanh
+            </div>
           </div>
 
           <div class="canvas-container hidden" id="canvasContainer">
