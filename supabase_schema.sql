@@ -65,6 +65,13 @@ create table if not exists public.expenses (
 );
 
 -- ============================================================
+-- Cấp quyền cho vai trò authenticated (bắt buộc trên Postgres mới)
+-- Bảo mật vẫn được siết chặt bởi RLS (chỉ chủ sở hữu auth.uid() = user_id)
+-- ============================================================
+grant usage on schema public to anon, authenticated;
+grant all on table public.batches, public.products, public.orders, public.expenses to authenticated;
+
+-- ============================================================
 -- Bật bảo mật Row Level Security (Chỉ chủ tài khoản mới xem/sửa được)
 -- ============================================================
 alter table public.batches enable row level security;
