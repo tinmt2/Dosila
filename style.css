@@ -2479,3 +2479,15 @@ body {
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Clean link buttons & 3-column mobile bottom tabbar */
+a.btn {
+  text-decoration: none;
+}
+
+@media (max-width: 900px) {
+  .app-tabbar {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

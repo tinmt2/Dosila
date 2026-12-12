@@ -26,7 +26,6 @@
   const invStatusPills = document.getElementById("invStatusPills");
   const inventoryGrid = document.getElementById("inventoryGrid");
   const inventoryEmpty = document.getElementById("inventoryEmpty");
-  const invQuickAddBtn = document.getElementById("invQuickAddBtn");
 
   // Batch elements
   const batchAuthPrompt = document.getElementById("batchAuthPrompt");
@@ -224,8 +223,6 @@
   document.querySelectorAll(".nav-tab, .tabbar-item").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
-
-  invQuickAddBtn.addEventListener("click", () => switchTab("editor"));
 
   // ==================== AUTH & CONFIG ====================
   function updateAuthUI() {
