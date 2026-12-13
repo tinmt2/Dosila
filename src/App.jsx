@@ -30,6 +30,7 @@ import BatchesView from "./components/BatchesView";
 import TikTokLiveView from "./components/TikTokLiveView";
 import PhotoEditorView from "./components/PhotoEditorView";
 import PublicShopView from "./components/PublicShopView";
+import LoginScreen from "./components/LoginScreen";
 import {
   AuthModal,
   ProductDetailModal,
@@ -143,28 +144,30 @@ function AdminApp() {
 
   // Auth actions
   async function handleSignIn(email, password) {
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      setAuthModalOpen(false);
-      showToast("Đăng nhập thành công.");
-    } catch (err) {
-      showToast("Lỗi đăng nhập: " + (err.message || err));
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      const msg =
+        error.message === "Invalid login credentials"
+          ? "Email hoặc mật khẩu chưa đúng."
+          : error.message;
+      showToast("Lỗi đăng nhập: " + msg);
+      throw new Error(msg);
     }
+    setAuthModalOpen(false);
+    showToast("Đăng nhập thành công.");
   }
 
   async function handleSignUp(email, password) {
-    try {
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      if (data.session) {
-        setAuthModalOpen(false);
-        showToast("Đã tạo tài khoản và đăng nhập thành công.");
-      } else {
-        showToast("Đã tạo tài khoản. Kiểm tra email để xác nhận.");
-      }
-    } catch (err) {
-      showToast("Lỗi tạo tài khoản: " + (err.message || err));
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) {
+      showToast("Lỗi tạo tài khoản: " + error.message);
+      throw error;
+    }
+    if (data.session) {
+      setAuthModalOpen(false);
+      showToast("Đã tạo tài khoản và đăng nhập thành công.");
+    } else {
+      showToast("Đã tạo tài khoản. Kiểm tra email để xác nhận.");
     }
   }
 
@@ -528,6 +531,38 @@ function AdminApp() {
   }
 
   const getBatchName = (id) => batches.find((b) => b.id === id)?.name || "Lẻ / Không kiện";
+
+  // Dedicated loading & full-screen Login screen before entering Admin workspace
+  if (!authReady) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#f8fafc]">
+        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-slate-900 to-blue-600 text-xl font-extrabold text-white shadow-lg shadow-blue-600/20 animate-pulse">
+          D
+        </div>
+        <span className="text-xs font-semibold text-slate-400">Đang mở Dosila...</span>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <LoginScreen onSignIn={handleSignIn} onSignUp={handleSignUp} />
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.96 }}
+              className="fixed bottom-8 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs md:text-sm font-semibold text-white shadow-xl whitespace-nowrap max-w-[92vw] truncate"
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row bg-[#f4f6fb] overflow-x-hidden">
