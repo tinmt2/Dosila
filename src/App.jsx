@@ -640,8 +640,6 @@ function AdminApp() {
         <div className="flex flex-col gap-2 border-t border-slate-100 pt-3.5">
           <a
             href="/shop"
-            target="_blank"
-            rel="noopener noreferrer"
             className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
           >
             <span>Trang khách xem</span>

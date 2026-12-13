@@ -78,8 +78,6 @@ export default function InventoryView({
         </div>
         <a
           href="/shop"
-          target="_blank"
-          rel="noopener noreferrer"
           className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
         >
           Trang khách

@@ -19,6 +19,7 @@ export default function PublicShopView() {
   const [priceFilter, setPriceFilter] = useState("all");
   const [selected, setSelected] = useState(null);
   const [toast, setToast] = useState("");
+  const [isOwner, setIsOwner] = useState(false);
 
   const zaloPhone = (APP_CONFIG.ZALO_PHONE || "").replace(/[^0-9]/g, "");
 
@@ -29,6 +30,9 @@ export default function PublicShopView() {
 
   useEffect(() => {
     document.title = APP_CONFIG.SHOP_NAME;
+    supabase.auth.getSession().then(({ data }) => {
+      setIsOwner(Boolean(data?.session?.user));
+    });
     async function load() {
       try {
         const { data, error } = await supabase.rpc("get_public_catalog");
@@ -84,9 +88,20 @@ export default function PublicShopView() {
 
   return (
     <div className="min-h-dvh bg-[#f8fafc] text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-3 px-4 py-3">
+      <header
+        style={{ paddingTop: "calc(12px + env(safe-area-inset-top))" }}
+        className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md"
+      >
+        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-3 px-4 pb-3">
           <div className="flex items-center gap-2.5 min-w-0">
+            {isOwner && (
+              <a
+                href="/"
+                className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-xs hover:bg-slate-50 transition"
+              >
+                ← Quản trị
+              </a>
+            )}
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-900 text-base font-extrabold text-white">
               D
             </div>
