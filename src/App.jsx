@@ -747,14 +747,7 @@ function AdminApp() {
             batches={batches}
             onSelectProduct={setSelectedProduct}
           />
-        ) : activeTab === "live" ? (
-          <TikTokLiveView
-            user={user}
-            showToast={showToast}
-            onSaveLiveBill={handleSaveLiveBill}
-            onSyncLiveDeposit={handleSyncLiveDeposit}
-          />
-        ) : (
+        ) : activeTab === "live" ? null : (
           <BatchesView
             batches={batches}
             products={products}
@@ -762,6 +755,18 @@ function AdminApp() {
             onOpenNewBatch={() => setBatchModalOpen(true)}
             onDeleteBatch={handleDeleteBatch}
           />
+        )}
+
+        {/* Giữ TikTokLiveView luôn chạy ngầm khi chuyển sang tab khác để không mất kết nối & bình luận */}
+        {authReady && user && (
+          <div className={activeTab === "live" ? "flex-1 min-w-0" : "hidden"}>
+            <TikTokLiveView
+              user={user}
+              showToast={showToast}
+              onSaveLiveBill={handleSaveLiveBill}
+              onSyncLiveDeposit={handleSyncLiveDeposit}
+            />
+          </div>
         )}
       </div>
 

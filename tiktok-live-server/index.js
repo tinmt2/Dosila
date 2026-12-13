@@ -41,18 +41,28 @@ const io = new Server(server, {
   },
 });
 
-// Map<username, { connection, connected, roomId, viewerCount }>
+// Map<username, { connection, connected, roomId, viewerCount, recentComments, graceTimer }>
 const activeRooms = new Map();
+const ROOM_GRACE_MS = 5 * 60 * 1000; // Giữ phòng live thêm 5 phút khi điện thoại tạm thoát ra ngoài
+const MAX_RECENT_COMMENTS = 100;
 
 function normalizeUsername(raw) {
   return String(raw || "").replace(/^@/, "").trim().toLowerCase();
 }
 
-function cleanupRoomIfEmpty(username) {
+function cancelGraceTimer(entry) {
+  if (entry && entry.graceTimer) {
+    clearTimeout(entry.graceTimer);
+    entry.graceTimer = null;
+  }
+}
+
+function cleanupRoomNow(username) {
   const roomSockets = io.sockets.adapter.rooms.get(username);
   if (!roomSockets || roomSockets.size === 0) {
     const entry = activeRooms.get(username);
     if (entry) {
+      cancelGraceTimer(entry);
       try {
         entry.connection.disconnect();
       } catch (_) {}
@@ -60,6 +70,18 @@ function cleanupRoomIfEmpty(username) {
       console.log(`[Room ${username}] Đã ngắt kết nối (không còn người xem).`);
     }
   }
+}
+
+function scheduleRoomCleanup(username) {
+  const roomSockets = io.sockets.adapter.rooms.get(username);
+  if (roomSockets && roomSockets.size > 0) return;
+  const entry = activeRooms.get(username);
+  if (!entry) return;
+  cancelGraceTimer(entry);
+  console.log(`[Room ${username}] Không còn trình duyệt kết nối — giữ phòng thêm 5 phút chờ quay lại.`);
+  entry.graceTimer = setTimeout(() => {
+    cleanupRoomNow(username);
+  }, ROOM_GRACE_MS);
 }
 
 function getOrCreateRoom(username) {
@@ -76,6 +98,8 @@ function getOrCreateRoom(username) {
     connected: false,
     roomId: null,
     viewerCount: 0,
+    recentComments: [],
+    graceTimer: null,
   };
 
   let loggedSampleChat = false;
@@ -96,7 +120,7 @@ function getOrCreateRoom(username) {
       data.text ||
       (data.emotes?.length ? "[Nhãn dán / Emote]" : "");
 
-    io.to(username).emit("new-comment", {
+    const payload = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       userId,
       uniqueId: normalizeUsername(rawUniqueId) || normalizeUsername(nickname) || "khach",
@@ -105,7 +129,15 @@ function getOrCreateRoom(username) {
       comment: String(commentText || ""),
       hostUsername: username,
       timestamp: Date.now(),
-    });
+    };
+
+    // Lưu đệm 100 bình luận gần nhất để gửi bù khi điện thoại quay lại
+    entry.recentComments.unshift(payload);
+    if (entry.recentComments.length > MAX_RECENT_COMMENTS) {
+      entry.recentComments.length = MAX_RECENT_COMMENTS;
+    }
+
+    io.to(username).emit("new-comment", payload);
   });
 
   connection.on(WebcastEvent.ROOM_USER, (data) => {
@@ -118,6 +150,7 @@ function getOrCreateRoom(username) {
 
   connection.on(WebcastEvent.STREAM_END, () => {
     entry.connected = false;
+    cancelGraceTimer(entry);
     io.to(username).emit("live-status", {
       status: "ended",
       username,
@@ -153,13 +186,15 @@ io.on("connection", (socket) => {
     if (socket.data.currentRoom && socket.data.currentRoom !== cleanUser) {
       const prev = socket.data.currentRoom;
       socket.leave(prev);
-      cleanupRoomIfEmpty(prev);
+      cleanupRoomNow(prev);
     }
 
     socket.join(cleanUser);
     socket.data.currentRoom = cleanUser;
 
     const entry = getOrCreateRoom(cleanUser);
+    cancelGraceTimer(entry);
+
     if (entry.connected) {
       socket.emit("live-status", {
         status: "connected",
@@ -167,6 +202,12 @@ io.on("connection", (socket) => {
         roomId: entry.roomId,
         viewerCount: entry.viewerCount,
       });
+      if (entry.recentComments.length > 0) {
+        socket.emit("comment-history", {
+          username: cleanUser,
+          comments: entry.recentComments,
+        });
+      }
       return;
     }
 
@@ -188,6 +229,7 @@ io.on("connection", (socket) => {
       });
       console.log(`[Room ${cleanUser}] Kết nối thành công (roomId: ${entry.roomId})`);
     } catch (err) {
+      cancelGraceTimer(entry);
       activeRooms.delete(cleanUser);
       socket.emit("live-status", {
         status: "error",
@@ -204,7 +246,7 @@ io.on("connection", (socket) => {
     if (socket.data.currentRoom === cleanUser) {
       socket.data.currentRoom = null;
     }
-    cleanupRoomIfEmpty(cleanUser);
+    cleanupRoomNow(cleanUser);
     socket.emit("live-status", { status: "disconnected", username: cleanUser });
   });
 
@@ -217,7 +259,8 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     if (socket.data.currentRoom) {
-      cleanupRoomIfEmpty(socket.data.currentRoom);
+      // Giữ phòng live thêm 5 phút phòng trường hợp điện thoại vừa chuyển sang app ngân hàng
+      scheduleRoomCleanup(socket.data.currentRoom);
     }
   });
 });

@@ -96,6 +96,8 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
   const socketRef = useRef(null);
   const keepAliveRef = useRef(null);
   const supabaseReadyRef = useRef(false);
+  const desiredUsernameRef = useRef("");
+  const hasAnnouncedConnectRef = useRef(false);
 
   const [usernameInput, setUsernameInput] = useState("");
   const [connectedUsername, setConnectedUsername] = useState("");
@@ -322,6 +324,8 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
   };
 
   const disconnectLive = useCallback(() => {
+    desiredUsernameRef.current = "";
+    hasAnnouncedConnectRef.current = false;
     stopKeepAlive();
     if (socketRef.current) {
       if (connectedUsername) {
@@ -335,6 +339,36 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
     setStatus("offline");
     setStatusText("Chưa kết nối");
   }, [connectedUsername]);
+
+  const mergeIncomingComments = useCallback((incomingList) => {
+    if (!Array.isArray(incomingList) || incomingList.length === 0) return;
+    setComments((prev) => {
+      const merged = [...prev];
+      incomingList.forEach((msg) => {
+        const uid = normalizeUsername(msg.uniqueId);
+        const text = String(msg.comment || "").trim();
+        const ts = msg.timestamp || Date.now();
+        const isDup = merged.some(
+          (c) =>
+            (msg.id && c.id === msg.id) ||
+            (c.uniqueId === uid &&
+              c.comment === text &&
+              Math.abs((c.timestamp || 0) - ts) < 5000)
+        );
+        if (!isDup) {
+          merged.push({
+            id: msg.id || `${ts}-${Math.random()}`,
+            uniqueId: uid,
+            nickname: msg.nickname || msg.uniqueId,
+            comment: text,
+            timestamp: ts,
+          });
+        }
+      });
+      merged.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      return merged.slice(0, MAX_COMMENTS);
+    });
+  }, []);
 
   const connectToLive = useCallback(
     (rawUser) => {
@@ -355,6 +389,8 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
         socketRef.current = null;
       }
 
+      desiredUsernameRef.current = cleanUser;
+      hasAnnouncedConnectRef.current = false;
       setConnectedUsername(cleanUser);
       setUsernameInput(cleanUser);
       setStatus("connecting");
@@ -363,27 +399,43 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
       const sock = io(url, {
         transports: ["websocket", "polling"],
         reconnection: true,
-        reconnectionAttempts: 10,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
       });
       socketRef.current = sock;
 
       sock.on("connect", () => {
-        sock.emit("join-live", { username: cleanUser });
+        const target = desiredUsernameRef.current || cleanUser;
+        if (!target) return;
+        sock.emit("join-live", { username: target });
         stopKeepAlive();
         keepAliveRef.current = setInterval(() => {
           fetch(`${url}/health`).catch(() => {});
         }, 10 * 60 * 1000);
       });
 
+      sock.on("disconnect", (reason) => {
+        // Nếu người dùng không chủ động bấm Ngắt thì hiện "Đang nối lại..." thay vì báo mất kết nối
+        if (desiredUsernameRef.current && reason !== "io client disconnect") {
+          setStatus("connecting");
+          setStatusText(`Đang nối lại @${desiredUsernameRef.current}...`);
+        }
+      });
+
       sock.on("live-status", (payload) => {
         if (payload.status === "connected") {
           setStatus("connected");
           setStatusText(`Đang live @${payload.username}`);
-          showToast(`Đã kết nối phòng live @${payload.username}`);
+          if (!hasAnnouncedConnectRef.current) {
+            hasAnnouncedConnectRef.current = true;
+            showToast(`Đã kết nối phòng live @${payload.username}`);
+          }
         } else if (payload.status === "connecting") {
           setStatus("connecting");
           setStatusText(payload.message || `Đang kết nối @${cleanUser}...`);
         } else if (payload.status === "ended") {
+          desiredUsernameRef.current = "";
           setStatus("offline");
           setStatusText("Phiên live đã kết thúc");
           stopKeepAlive();
@@ -393,8 +445,10 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
           setStatusText("Lỗi kết nối");
           showToast(payload.message || "Không thể kết nối phòng live.");
         } else if (payload.status === "disconnected") {
-          setStatus("offline");
-          setStatusText("Đã ngắt kết nối");
+          if (!desiredUsernameRef.current) {
+            setStatus("offline");
+            setStatusText("Đã ngắt kết nối");
+          }
         }
       });
 
@@ -402,30 +456,14 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
         setViewerCount(Number(payload.viewerCount || 0));
       });
 
+      sock.on("comment-history", (payload) => {
+        if (payload && Array.isArray(payload.comments)) {
+          mergeIncomingComments(payload.comments);
+        }
+      });
+
       sock.on("new-comment", (msg) => {
-        const uid = normalizeUsername(msg.uniqueId);
-        const text = String(msg.comment || "").trim();
-        const ts = msg.timestamp || Date.now();
-        setComments((prev) => {
-          // Bỏ qua bình luận bị TikTok gửi trùng trong vòng 5 giây
-          const isDup = prev.some(
-            (c) =>
-              c.uniqueId === uid &&
-              c.comment === text &&
-              Math.abs((c.timestamp || 0) - ts) < 5000
-          );
-          if (isDup) return prev;
-          return [
-            {
-              id: msg.id || `${ts}-${Math.random()}`,
-              uniqueId: uid,
-              nickname: msg.nickname || msg.uniqueId,
-              comment: text,
-              timestamp: ts,
-            },
-            ...prev.slice(0, MAX_COMMENTS - 1),
-          ];
-        });
+        mergeIncomingComments([msg]);
       });
 
       sock.on("deposit-updated", (dep) => {
@@ -441,13 +479,47 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
       });
 
       sock.on("connect_error", (err) => {
-        setStatus("error");
-        setStatusText("Không gọi được server");
-        showToast(`Lỗi kết nối server Live (${err.message}). Nếu Render mới ngủ, chờ 30s thử lại.`);
+        setStatus("connecting");
+        setStatusText("Đang nối lại server...");
+        if (!hasAnnouncedConnectRef.current) {
+          showToast(`Lỗi kết nối server Live (${err.message}). Nếu Render mới ngủ, chờ 30s thử lại.`);
+        }
       });
     },
-    [showToast, usernameInput]
+    [mergeIncomingComments, showToast, usernameInput]
   );
+
+  // Tự động nối lại ngay khi quay lại từ app ngân hàng / mở khóa màn hình điện thoại
+  useEffect(() => {
+    const resumeConnection = () => {
+      if (document.visibilityState === "hidden") return;
+      const target = desiredUsernameRef.current;
+      if (!target) return;
+
+      const sock = socketRef.current;
+      if (sock) {
+        if (!sock.connected) {
+          setStatus("connecting");
+          setStatusText(`Đang nối lại @${target}...`);
+          sock.connect();
+        } else {
+          // Đã kết nối lại -> xin server gửi bù bình luận mới nhất nếu có
+          sock.emit("join-live", { username: target });
+        }
+      } else {
+        connectToLive(target);
+      }
+    };
+
+    document.addEventListener("visibilitychange", resumeConnection);
+    window.addEventListener("online", resumeConnection);
+    window.addEventListener("focus", resumeConnection);
+    return () => {
+      document.removeEventListener("visibilitychange", resumeConnection);
+      window.removeEventListener("online", resumeConnection);
+      window.removeEventListener("focus", resumeConnection);
+    };
+  }, [connectToLive]);
 
   async function handleSaveAccount() {
     const clean = normalizeUsername(usernameInput);
