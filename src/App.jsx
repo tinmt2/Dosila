@@ -13,10 +13,18 @@ import {
   returnOrderRecord,
   createExpenseRecord,
   deleteExpenseRecord,
+  upsertCustomerRecord,
+  deleteCustomerRecord,
+  createBillOrderRecord,
+  updateBillOrderRecord,
+  updateOrderStatusRecord,
+  deleteOrderRecord,
+  normalizeCustomerKey,
 } from "./lib/supabase";
-import { formatVnd } from "./lib/format";
+import { formatVnd, formatShortVnd } from "./lib/format";
 import AddPhotoButton from "./components/AddPhotoButton";
 import RevenueView from "./components/RevenueView";
+import OrdersView from "./components/OrdersView";
 import InventoryView from "./components/InventoryView";
 import BatchesView from "./components/BatchesView";
 import TikTokLiveView from "./components/TikTokLiveView";
@@ -32,9 +40,10 @@ import {
 
 const NAV_ITEMS = [
   { id: "revenue", label: "Tổng quan & Doanh thu", short: "Tổng quan" },
+  { id: "orders", label: "Đơn hàng & Khách", short: "Đơn hàng" },
   { id: "inventory", label: "Kho hàng", short: "Kho hàng" },
   { id: "batches", label: "Kiện hàng & Nguồn", short: "Kiện hàng" },
-  { id: "live", label: "TikTok Live", short: "TikTok Live" },
+  { id: "live", label: "TikTok Live", short: "Live" },
 ];
 
 export default function App() {
@@ -61,6 +70,8 @@ function AdminApp() {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [liveDeposits, setLiveDeposits] = useState([]);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -82,6 +93,8 @@ function AdminApp() {
       setProducts(data.products);
       setOrders(data.orders);
       setExpenses(data.expenses);
+      setCustomers(data.customers || []);
+      setLiveDeposits(data.liveDeposits || []);
     } catch (err) {
       showToast("Lỗi tải dữ liệu: " + (err.message || err));
     }
@@ -104,6 +117,8 @@ function AdminApp() {
         setProducts([]);
         setOrders([]);
         setExpenses([]);
+        setCustomers([]);
+        setLiveDeposits([]);
       }
     });
     return () => sub?.subscription?.unsubscribe();
@@ -298,6 +313,220 @@ function AdminApp() {
     }
   }
 
+  // Customers & Orders CRM handlers
+  async function handleSaveCustomer(payload) {
+    try {
+      const saved = await upsertCustomerRecord(payload);
+      setCustomers((prev) => {
+        const idx = prev.findIndex((c) => c.customer_key === saved.customer_key);
+        if (idx >= 0) return prev.map((c, i) => (i === idx ? saved : c));
+        return [saved, ...prev];
+      });
+      showToast(`Đã lưu thông tin khách "${saved.name}".`);
+      return saved;
+    } catch (err) {
+      showToast("Lỗi lưu khách hàng: " + (err.message || err));
+      return null;
+    }
+  }
+
+  async function handleDeleteCustomer(customer) {
+    try {
+      await deleteCustomerRecord(customer);
+      setCustomers((prev) =>
+        prev.filter((c) => c.customer_key !== customer.customer_key && c.id !== customer.id)
+      );
+      showToast("Đã xóa hồ sơ khách hàng.");
+    } catch (err) {
+      showToast("Lỗi xóa khách: " + (err.message || err));
+    }
+  }
+
+  async function handleSaveBillOrder(payload) {
+    try {
+      // Đồng bộ / tạo hồ sơ khách hàng
+      const existingCust = customers.find((c) => c.customer_key === payload.customer_key);
+      const savedCust = await upsertCustomerRecord({
+        customer_key: payload.customer_key,
+        name: payload.customer_name || existingCust?.name || "Khách lẻ",
+        tiktok_id: payload.tiktok_id || existingCust?.tiktok_id || "",
+        phone: payload.phone || existingCust?.phone || "",
+        address: payload.customer_address || existingCust?.address || "",
+        channel: payload.channel || existingCust?.channel || "TikTok Live",
+        note: existingCust?.note || "",
+      });
+      if (savedCust) {
+        setCustomers((prev) => {
+          const idx = prev.findIndex((c) => c.customer_key === savedCust.customer_key);
+          if (idx >= 0) return prev.map((c, i) => (i === idx ? savedCust : c));
+          return [savedCust, ...prev];
+        });
+      }
+
+      let savedOrder = null;
+      if (payload.id) {
+        savedOrder = await updateBillOrderRecord(payload.id, payload);
+        setOrders((prev) => prev.map((o) => (o.id === payload.id ? savedOrder : o)));
+        showToast("Đã cập nhật đơn hàng.");
+      } else {
+        savedOrder = await createBillOrderRecord(payload);
+        setOrders((prev) => [savedOrder, ...prev]);
+        showToast(`Đã tạo đơn hàng cho ${payload.customer_name}.`);
+      }
+      return savedOrder;
+    } catch (err) {
+      showToast("Lỗi lưu đơn hàng: " + (err.message || err));
+      return null;
+    }
+  }
+
+  const handleSyncLiveDeposit = useCallback((dep) => {
+    if (!dep?.unique_id) return;
+    setLiveDeposits((prev) => {
+      const idx = prev.findIndex((x) => x.unique_id === dep.unique_id);
+      if (idx >= 0) return prev.map((x, i) => (i === idx ? dep : x));
+      return [dep, ...prev];
+    });
+  }, []);
+
+  const handleSaveLiveBill = useCallback(
+    async (bill) => {
+      if (!user || !bill?.unique_id) return;
+      const key = normalizeCustomerKey({ tiktok_id: bill.unique_id });
+      const existingCust = customers.find((c) => c.customer_key === key);
+
+      const parts = [];
+      const fQty = parseInt(bill.flatQty, 10) || 0;
+      const fPrice = Number(bill.flatPrice) > 0
+        ? Number(bill.flatPrice) < 1000
+          ? Number(bill.flatPrice) * 1000
+          : Number(bill.flatPrice)
+        : 0;
+      if (fQty > 0 && fPrice > 0) parts.push(`${fQty} áo ${formatShortVnd(fPrice)}`);
+      (bill.otherRows || []).forEach((r) => {
+        const q = parseInt(r.qty, 10) || 0;
+        const pRaw = parseInt(String(r.price || "").replace(/[^0-9]/g, ""), 10) || 0;
+        const p = pRaw > 0 && pRaw < 1000 ? pRaw * 1000 : pRaw;
+        if (q > 0 && p > 0) parts.push(`${q} áo ${formatShortVnd(p)}`);
+      });
+
+      // Tìm đơn TikTok Live đang pending trong ngày hôm nay của khách này để cập nhật thay vì tạo trùng
+      const todayStr = new Date().toDateString();
+      const existingTodayPending = orders.find(
+        (o) =>
+          o.status === "pending" &&
+          o.channel === "TikTok Live" &&
+          (o.customer_key === key ||
+            String(o.customer_contact || "").replace(/^@/, "").toLowerCase() === key) &&
+          new Date(o.created_at).toDateString() === todayStr
+      );
+
+      const payload = {
+        id: existingTodayPending?.id || null,
+        customer_key: key,
+        customer_name: existingCust?.name || bill.nickname || bill.unique_id,
+        tiktok_id: bill.unique_id,
+        phone: existingCust?.phone || "",
+        customer_contact: existingCust?.phone || `@${bill.unique_id}`,
+        customer_address: existingCust?.address || "",
+        channel: "TikTok Live",
+        status: existingTodayPending?.status || "pending",
+        note: bill.note || existingTodayPending?.note || "",
+        product_code: parts.join(" + ") || `Đơn ${bill.totalQty} áo`,
+        sold_price: bill.goodsTotal,
+        shipping_fee: bill.shipVnd,
+        deposit_amount: bill.depositVnd,
+        total_qty: bill.totalQty,
+        bill_details: {
+          flatQty: bill.flatQty,
+          flatPrice: bill.flatPrice,
+          otherRows: bill.otherRows,
+          includeShip: bill.includeShip,
+          ship: bill.ship,
+        },
+      };
+
+      try {
+        const savedCust = await upsertCustomerRecord({
+          customer_key: key,
+          name: payload.customer_name,
+          tiktok_id: bill.unique_id,
+          phone: existingCust?.phone || "",
+          address: existingCust?.address || "",
+          channel: "TikTok Live",
+          note: existingCust?.note || bill.note || "",
+        });
+        if (savedCust) {
+          setCustomers((prev) => {
+            const idx = prev.findIndex((c) => c.customer_key === savedCust.customer_key);
+            if (idx >= 0) return prev.map((c, i) => (i === idx ? savedCust : c));
+            return [savedCust, ...prev];
+          });
+        }
+
+        if (payload.id) {
+          const updated = await updateBillOrderRecord(payload.id, payload);
+          setOrders((prev) => prev.map((o) => (o.id === payload.id ? updated : o)));
+        } else {
+          const created = await createBillOrderRecord(payload);
+          setOrders((prev) => [created, ...prev]);
+        }
+      } catch (err) {
+        console.warn("Lỗi đồng bộ báo đơn sang tab Đơn hàng:", err.message);
+      }
+    },
+    [customers, orders, user]
+  );
+
+  async function handleUpdateOrderStatus(order, nextStatus) {
+    if (
+      nextStatus === "returned" &&
+      !window.confirm(`Xác nhận hoàn hàng đơn "${order.product_code || order.customer_name}"?`)
+    ) {
+      return;
+    }
+    try {
+      await updateOrderStatusRecord(order, nextStatus);
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o)));
+      if (order.product_id) {
+        if (nextStatus === "completed") {
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === order.product_id
+                ? { ...p, status: "sold", sold_at: new Date().toISOString() }
+                : p
+            )
+          );
+        } else if (nextStatus === "returned") {
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === order.product_id ? { ...p, status: "available", sold_at: null } : p
+            )
+          );
+        }
+      }
+      const labels = {
+        shipping: "Đã chuyển sang Đang giao.",
+        completed: "Đã hoàn thành đơn — đã cộng vào Doanh thu.",
+        returned: "Đã chuyển sang Hoàn hàng.",
+      };
+      showToast(labels[nextStatus] || "Đã cập nhật trạng thái đơn.");
+    } catch (err) {
+      showToast("Lỗi cập nhật đơn: " + (err.message || err));
+    }
+  }
+
+  async function handleDeleteOrder(order) {
+    if (!window.confirm(`Xóa vĩnh viễn đơn hàng của "${order.customer_name}"?`)) return;
+    try {
+      await deleteOrderRecord(order.id);
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+      showToast("Đã xóa đơn hàng.");
+    } catch (err) {
+      showToast("Lỗi xóa đơn: " + (err.message || err));
+    }
+  }
+
   const getBatchName = (id) => batches.find((b) => b.id === id)?.name || "Lẻ / Không kiện";
 
   return (
@@ -469,6 +698,18 @@ function AdminApp() {
             onReturnOrder={handleReturnOrder}
             onDeleteExpense={handleDeleteExpense}
           />
+        ) : activeTab === "orders" ? (
+          <OrdersView
+            orders={orders}
+            customers={customers}
+            liveDeposits={liveDeposits}
+            onSaveCustomer={handleSaveCustomer}
+            onDeleteCustomer={handleDeleteCustomer}
+            onSaveBillOrder={handleSaveBillOrder}
+            onUpdateOrderStatus={handleUpdateOrderStatus}
+            onDeleteOrder={handleDeleteOrder}
+            showToast={showToast}
+          />
         ) : activeTab === "inventory" ? (
           <InventoryView
             products={products}
@@ -476,7 +717,12 @@ function AdminApp() {
             onSelectProduct={setSelectedProduct}
           />
         ) : activeTab === "live" ? (
-          <TikTokLiveView user={user} showToast={showToast} />
+          <TikTokLiveView
+            user={user}
+            showToast={showToast}
+            onSaveLiveBill={handleSaveLiveBill}
+            onSyncLiveDeposit={handleSyncLiveDeposit}
+          />
         ) : (
           <BatchesView
             batches={batches}
@@ -488,8 +734,8 @@ function AdminApp() {
         )}
       </div>
 
-      {/* Mobile Bottom Tabbar (4 core tabs) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 gap-1 border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md md:hidden">
+      {/* Mobile Bottom Tabbar (5 core tabs) */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 gap-1 border-t border-slate-200 bg-white/95 px-1.5 py-1.5 backdrop-blur-md md:hidden">
         {NAV_ITEMS.map((item) => {
           const active = activeTab === item.id;
           return (
@@ -497,7 +743,7 @@ function AdminApp() {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
+              className={`rounded-xl py-2.5 text-[11px] font-semibold transition-colors truncate px-0.5 ${
                 active ? "bg-blue-50 text-blue-700 font-bold" : "text-slate-500"
               }`}
             >

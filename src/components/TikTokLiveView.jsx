@@ -84,7 +84,7 @@ function loadQuickBills() {
   }
 }
 
-export default function TikTokLiveView({ user, showToast }) {
+export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSyncLiveDeposit }) {
   const socketRef = useRef(null);
   const keepAliveRef = useRef(null);
   const supabaseReadyRef = useRef(false);
@@ -212,6 +212,7 @@ export default function TikTokLiveView({ user, showToast }) {
       };
 
       setDepositsMap((m) => ({ ...m, [key]: next }));
+      if (onSyncLiveDeposit) onSyncLiveDeposit(next);
 
       if (socketRef.current?.connected && connectedUsername) {
         socketRef.current.emit("deposit-changed", {
@@ -491,11 +492,31 @@ export default function TikTokLiveView({ user, showToast }) {
     setQuickBillsMap((prev) => ({ ...prev, [key]: savedBill }));
 
     // Đồng bộ luôn số tiền cọc vào hồ sơ khách
+    const depInfo = getDepositInfo(key);
     saveDepositChange({
       uniqueId: billModalUser.unique_id,
       nickname: billModalUser.nickname,
       amount: quickBillCalc.depositVnd,
     });
+
+    // Đồng bộ sang tab Đơn hàng & Khách hàng
+    if (onSaveLiveBill && quickBillCalc.totalQty > 0) {
+      onSaveLiveBill({
+        unique_id: key,
+        nickname: billModalUser.nickname || depInfo.nickname || key,
+        note: depInfo.note || "",
+        flatQty: billFlatQty,
+        flatPrice: billFlatPrice,
+        otherRows: billOtherRows,
+        includeShip: billIncludeShip,
+        ship: billShip,
+        totalQty: quickBillCalc.totalQty,
+        goodsTotal: quickBillCalc.goodsTotal,
+        depositVnd: quickBillCalc.depositVnd,
+        shipVnd: quickBillCalc.shipVnd,
+        finalTotal: quickBillCalc.finalTotal,
+      });
+    }
   }, [
     billModalUser,
     billFlatQty,
@@ -505,6 +526,8 @@ export default function TikTokLiveView({ user, showToast }) {
     billShip,
     billIncludeShip,
     quickBillCalc,
+    getDepositInfo,
+    onSaveLiveBill,
     saveDepositChange,
   ]);
 
