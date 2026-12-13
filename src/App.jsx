@@ -628,7 +628,10 @@ function AdminApp() {
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Mobile Top Header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3.5 py-2.5 backdrop-blur-md md:hidden">
+        <header
+          style={{ paddingTop: "calc(10px + env(safe-area-inset-top))" }}
+          className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3.5 pb-2.5 backdrop-blur-md md:hidden"
+        >
           <div className="flex items-center gap-2">
             <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-slate-900 to-blue-600 text-sm font-extrabold text-white">
               D
@@ -735,7 +738,10 @@ function AdminApp() {
       </div>
 
       {/* Mobile Bottom Tabbar (5 core tabs) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 gap-1 border-t border-slate-200 bg-white/95 px-1.5 py-1.5 backdrop-blur-md md:hidden">
+      <nav
+        style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom))" }}
+        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 gap-1 border-t border-slate-200 bg-white/95 px-1.5 pt-1.5 backdrop-blur-md md:hidden"
+      >
         {NAV_ITEMS.map((item) => {
           const active = activeTab === item.id;
           return (
