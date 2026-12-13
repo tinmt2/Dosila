@@ -65,12 +65,12 @@ export default function InventoryView({
       transition={{ duration: 0.24 }}
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-4 md:mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+          <h2 className="hidden md:block text-2xl font-extrabold tracking-tight text-slate-900">
             Kho hàng
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="md:mt-1 text-xs md:text-sm text-slate-500">
             Đang bán: <strong>{summary.count}</strong> áo • Vốn tồn:{" "}
             <strong>{formatShortVnd(summary.stockCost)}</strong>
             {summary.oldCount > 0 ? ` • Tồn > 30 ngày: ${summary.oldCount}` : ""}
@@ -78,7 +78,7 @@ export default function InventoryView({
         </div>
         <a
           href="/shop"
-          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
+          className="hidden md:inline-flex rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
         >
           Trang khách
         </a>

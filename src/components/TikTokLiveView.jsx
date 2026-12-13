@@ -713,8 +713,8 @@ export default function TikTokLiveView({ user, showToast, onSaveLiveBill, onSync
     <div className="mx-auto w-full max-w-5xl px-3 py-3 pb-24 md:px-8 md:py-6 md:pb-10 overflow-x-hidden">
       {/* Compact Header */}
       <div className="mb-3 flex items-center justify-between gap-2 min-w-0">
-        <h2 className="text-lg md:text-2xl font-extrabold text-slate-900 shrink-0">TikTok Live</h2>
-        <div className="flex items-center gap-1.5 min-w-0">
+        <h2 className="hidden md:block text-2xl font-extrabold text-slate-900 shrink-0">TikTok Live</h2>
+        <div className="flex w-full md:w-auto items-center justify-between md:justify-end gap-1.5 min-w-0">
           <span
             className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-bold truncate max-w-[165px] sm:max-w-none ${statusBadgeClass}`}
           >

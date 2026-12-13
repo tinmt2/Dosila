@@ -93,14 +93,14 @@ export default function RevenueView({
       transition={{ duration: 0.24 }}
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
-      {/* Header */}
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+      {/* Desktop Header (on mobile, title + Trang khách sit cleanly in top header) */}
+      <div className="mb-5 hidden md:flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
           Tổng quan &amp; Doanh thu
         </h2>
         <a
           href="/shop"
-          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
         >
           Trang khách
         </a>

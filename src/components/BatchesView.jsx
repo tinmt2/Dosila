@@ -16,8 +16,8 @@ export default function BatchesView({
       transition={{ duration: 0.24 }}
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+      <div className="mb-5 hidden md:flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
           Kiện hàng &amp; Nguồn hàng
         </h2>
       </div>

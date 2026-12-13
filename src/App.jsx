@@ -653,28 +653,39 @@ function AdminApp() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Mobile Top Header */}
+        {/* Mobile Top Header: Avatar (Account) + Page Title + Trang khách */}
         <header
           style={{ paddingTop: "calc(10px + env(safe-area-inset-top))" }}
-          className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3.5 pb-2.5 backdrop-blur-md md:hidden"
+          className="sticky top-0 z-30 flex items-center justify-between gap-2.5 border-b border-slate-200/80 bg-white/95 px-3.5 pb-2.5 backdrop-blur-md md:hidden"
         >
-          <div className="flex items-center gap-2">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-slate-900 to-blue-600 text-sm font-extrabold text-white">
-              D
-            </div>
-            <span className="text-sm font-extrabold text-slate-900">Dosila</span>
-          </div>
-
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+              aria-label="Tài khoản chủ shop"
+              title="Tài khoản chủ shop"
+              className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-slate-900 to-blue-600 text-sm font-extrabold text-white shadow-sm active:scale-95 transition cursor-pointer"
             >
-              <span className={`h-2 w-2 rounded-full ${user ? "bg-emerald-500" : "bg-slate-400"}`} />
-              <span>Tài khoản</span>
+              D
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${
+                  user ? "bg-emerald-500" : "bg-slate-400"
+                }`}
+              />
             </button>
+            <h1 className="text-[15px] font-extrabold tracking-tight text-slate-900 truncate">
+              {activeTab === "editor"
+                ? "Chỉnh sửa ảnh"
+                : NAV_ITEMS.find((item) => item.id === activeTab)?.label || "Dosila"}
+            </h1>
           </div>
+
+          <a
+            href="/shop"
+            className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 active:scale-95 transition"
+          >
+            Trang khách
+          </a>
         </header>
 
         {/* Active View */}

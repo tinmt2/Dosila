@@ -343,10 +343,10 @@ export default function OrdersView({
     >
       {/* Header */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+        <h2 className="hidden md:block text-2xl font-extrabold tracking-tight text-slate-900">
           Đơn hàng &amp; Khách hàng
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full md:w-auto items-center justify-end gap-2">
           <motion.button
             whileTap={{ scale: 0.97 }}
             type="button"
