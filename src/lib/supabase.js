@@ -335,12 +335,17 @@ export async function upsertLiveDeposit(payload) {
   if (!clean) throw new Error("Thiếu unique_id của khách.");
   const depositStatus =
     payload.deposit_status || (payload.is_deposited ? "deposited" : "none");
+  const customerTag =
+    payload.customer_tag === "vip" || payload.customer_tag === "no_deposit"
+      ? payload.customer_tag
+      : "normal";
   const orderItems = Array.isArray(payload.order_items) ? payload.order_items : [];
   const row = {
     unique_id: clean,
     nickname: payload.nickname || clean,
     is_deposited: depositStatus === "deposited",
     deposit_status: depositStatus,
+    customer_tag: customerTag,
     deposit_amount: parsePrice(payload.deposit_amount),
     note: String(payload.note || "").trim(),
     order_items: orderItems,
@@ -353,31 +358,34 @@ export async function upsertLiveDeposit(payload) {
     .select()
     .single();
   if (error) {
-    // Fallback nếu bảng chưa thêm cột deposit_status hoặc order_items
+    // Fallback nếu bảng chưa thêm các cột mới (deposit_status / order_items / customer_tag)
     const msg = String(error.message || "");
-    if (msg.includes("deposit_status") || msg.includes("order_items")) {
-      const legacyRow = { ...row };
-      if (msg.includes("deposit_status")) delete legacyRow.deposit_status;
-      if (msg.includes("order_items")) delete legacyRow.order_items;
+    if (
+      msg.includes("deposit_status") ||
+      msg.includes("order_items") ||
+      msg.includes("customer_tag")
+    ) {
+      const minimalRow = {
+        unique_id: row.unique_id,
+        nickname: row.nickname,
+        is_deposited: row.is_deposited,
+        deposit_amount: row.deposit_amount,
+        note: row.note,
+        last_host_username: row.last_host_username,
+        updated_at: row.updated_at,
+      };
       const retry = await supabase
         .from("live_deposits")
-        .upsert(legacyRow, { onConflict: "user_id,unique_id" })
+        .upsert(minimalRow, { onConflict: "user_id,unique_id" })
         .select()
         .single();
-      if (retry.error) {
-        // Thử bỏ cả 2 cột mới nếu cả 2 đều chưa có
-        const minimalRow = { ...row };
-        delete minimalRow.deposit_status;
-        delete minimalRow.order_items;
-        const retry2 = await supabase
-          .from("live_deposits")
-          .upsert(minimalRow, { onConflict: "user_id,unique_id" })
-          .select()
-          .single();
-        if (retry2.error) throw retry2.error;
-        return { ...retry2.data, deposit_status: depositStatus, order_items: orderItems };
-      }
-      return { ...retry.data, deposit_status: depositStatus, order_items: orderItems };
+      if (retry.error) throw retry.error;
+      return {
+        ...retry.data,
+        deposit_status: depositStatus,
+        customer_tag: customerTag,
+        order_items: orderItems,
+      };
     }
     throw error;
   }

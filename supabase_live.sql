@@ -29,13 +29,17 @@ create table if not exists public.live_deposits (
   unique (user_id, unique_id)
 );
 
--- Bổ sung cột deposit_status và order_items nếu bảng đã được tạo từ trước
+-- Bổ sung cột deposit_status, order_items và customer_tag nếu bảng đã được tạo từ trước
 alter table public.live_deposits
   add column if not exists deposit_status text not null default 'none'
   check (deposit_status in ('none', 'pending', 'deposited'));
 
 alter table public.live_deposits
   add column if not exists order_items jsonb not null default '[]'::jsonb;
+
+alter table public.live_deposits
+  add column if not exists customer_tag text not null default 'normal'
+  check (customer_tag in ('normal', 'vip', 'no_deposit'));
 
 update public.live_deposits
 set deposit_status = 'deposited'
