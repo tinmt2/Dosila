@@ -22,7 +22,7 @@ import {
   normalizeCustomerKey,
 } from "./lib/supabase";
 import { formatVnd, formatShortVnd } from "./lib/format";
-import AddPhotoButton from "./components/AddPhotoButton";
+import RadialAddFab from "./components/RadialAddFab";
 import RevenueView from "./components/RevenueView";
 import OrdersView from "./components/OrdersView";
 import InventoryView from "./components/InventoryView";
@@ -602,14 +602,7 @@ function AdminApp() {
             </div>
           </div>
 
-          {/* Single Unified Add Photo Dropdown */}
-          <AddPhotoButton
-            label="+ Thêm áo mới"
-            onPickCamera={triggerCamera}
-            onPickGallery={triggerGallery}
-          />
-
-          {/* 3 Core Sidebar Tabs */}
+          {/* 5 Core Sidebar Tabs */}
           <nav className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
               const active = activeTab === item.id;
@@ -673,15 +666,6 @@ function AdminApp() {
           </div>
 
           <div className="flex items-center gap-2">
-            {activeTab !== "editor" && (
-              <AddPhotoButton
-                label="+ Thêm áo"
-                align="right"
-                onPickCamera={triggerCamera}
-                onPickGallery={triggerGallery}
-                className="w-auto"
-              />
-            )}
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
@@ -769,6 +753,16 @@ function AdminApp() {
           />
         )}
       </div>
+
+      {/* Lucian UX/UI #011 Radial Floating Button (hidden inside Photo Editor) */}
+      {activeTab !== "editor" && (
+        <RadialAddFab
+          onPickCamera={triggerCamera}
+          onPickGallery={triggerGallery}
+          onOpenNewBatch={() => setBatchModalOpen(true)}
+          onOpenExpense={() => setExpenseModalOpen(true)}
+        />
+      )}
 
       {/* Mobile Bottom Tabbar (5 core tabs) */}
       <nav
