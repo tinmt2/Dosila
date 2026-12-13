@@ -342,15 +342,10 @@ export default function OrdersView({
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
       {/* Header */}
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
-            Đơn hàng &amp; Khách hàng
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Quản lý hồ sơ khách hàng, lên danh sách đơn và báo đơn nhanh
-          </p>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+          Đơn hàng &amp; Khách hàng
+        </h2>
         <div className="flex items-center gap-2">
           <motion.button
             whileTap={{ scale: 0.97 }}

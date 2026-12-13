@@ -2,12 +2,61 @@
 import React, { useEffect, useRef } from "react";
 import "./lucian-011.css";
 
+const LS_FAB_POS = "dosila_radial_fab_pos_v1";
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function getDefaultPos() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const isMobile = w < 768;
+  return {
+    x: isMobile ? w - 48 : w - 64,
+    y: isMobile ? h - 116 : h - 68,
+  };
+}
+
+function clampClosedPos(x, y) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const isMobile = w < 768;
+  return {
+    x: clamp(x, 42, w - 42),
+    y: clamp(y, isMobile ? 76 : 46, isMobile ? h - 98 : h - 46),
+  };
+}
+
+function clampOpenPos(x, y) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const isMobile = w < 768;
+  // Ensure all 4 fanned items (±135px X, -98px Y + dy 60px) stay cleanly inside the viewport
+  const halfW = Math.min(160, w / 2);
+  return {
+    x: clamp(x, halfW, w - halfW),
+    y: clamp(y, 125, isMobile ? h - 165 : h - 135),
+  };
+}
+
+function loadSavedPos() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_FAB_POS) || "null");
+    if (raw && typeof raw.x === "number" && typeof raw.y === "number") {
+      return clampClosedPos(raw.x, raw.y);
+    }
+  } catch {}
+  return getDefaultPos();
+}
+
 export default function RadialAddFab({
   onPickCamera,
   onPickGallery,
   onOpenNewBatch,
   onOpenExpense,
 }) {
+  const dockRef = useRef(null);
   const rootRef = useRef(null);
   const scrimRef = useRef(null);
   const actionsRef = useRef({
@@ -27,9 +76,10 @@ export default function RadialAddFab({
   }, [onPickCamera, onPickGallery, onOpenNewBatch, onOpenExpense]);
 
   useEffect(() => {
+    const dock = dockRef.current;
     const root = rootRef.current;
     const scrim = scrimRef.current;
-    if (!root) return;
+    if (!dock || !root) return;
 
     const fab = root.querySelector(".u011-fab");
     const items = Array.prototype.slice.call(root.querySelectorAll(".u011-it"));
@@ -37,6 +87,16 @@ export default function RadialAddFab({
     const noteT = root.querySelector(".u011-note span");
     const rm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let t = 0;
+
+    // Dock position state
+    let pos = loadSavedPos();
+    let dragState = null;
+    let suppressNextClick = false;
+
+    function applyDockCoords(x, y) {
+      dock.style.left = `${Math.round(x)}px`;
+      dock.style.top = `${Math.round(y)}px`;
+    }
 
     function setOpen(v) {
       root.classList.toggle("is-open", v);
@@ -46,14 +106,86 @@ export default function RadialAddFab({
       items.forEach((it) => {
         it.tabIndex = v ? 0 : -1;
       });
-      if (v) note.classList.remove("is-on");
+      if (v) {
+        note.classList.remove("is-on");
+        const safe = clampOpenPos(pos.x, pos.y);
+        applyDockCoords(safe.x, safe.y);
+      } else {
+        const clamped = clampClosedPos(pos.x, pos.y);
+        pos = clamped;
+        applyDockCoords(pos.x, pos.y);
+      }
     }
 
+    applyDockCoords(pos.x, pos.y);
     setOpen(false);
 
+    // Drag & tap handling on FAB
+    function onFabPointerDown(e) {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      dragState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: pos.x,
+        origY: pos.y,
+        moved: false,
+      };
+      try {
+        fab.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+
+    function onFabPointerMove(e) {
+      if (!dragState || dragState.pointerId !== e.pointerId) return;
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+      if (!dragState.moved && Math.hypot(dx, dy) >= 6) {
+        dragState.moved = true;
+        dock.classList.add("is-dragging");
+        if (root.classList.contains("is-open")) {
+          root.classList.remove("is-open");
+          if (scrim) scrim.classList.remove("is-open");
+          fab.setAttribute("aria-expanded", "false");
+          items.forEach((it) => {
+            it.tabIndex = -1;
+          });
+        }
+      }
+      if (dragState.moved) {
+        pos = clampClosedPos(dragState.origX + dx, dragState.origY + dy);
+        applyDockCoords(pos.x, pos.y);
+      }
+    }
+
+    function endDrag(e) {
+      if (!dragState || dragState.pointerId !== e.pointerId) return;
+      const wasDragged = dragState.moved;
+      dragState = null;
+      dock.classList.remove("is-dragging");
+      try {
+        fab.releasePointerCapture(e.pointerId);
+      } catch {}
+      if (wasDragged) {
+        suppressNextClick = true;
+        try {
+          localStorage.setItem(LS_FAB_POS, JSON.stringify(pos));
+        } catch {}
+      }
+    }
+
     function onFabClick() {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
       setOpen(!root.classList.contains("is-open"));
     }
+
+    fab.addEventListener("pointerdown", onFabPointerDown);
+    fab.addEventListener("pointermove", onFabPointerMove);
+    fab.addEventListener("pointerup", endDrag);
+    fab.addEventListener("pointercancel", endDrag);
     fab.addEventListener("click", onFabClick);
 
     const itemCleanups = items.map((it, i) => {
@@ -129,11 +261,27 @@ export default function RadialAddFab({
     }
     document.addEventListener("pointerdown", onDocPointerDown);
 
+    function onResize() {
+      pos = clampClosedPos(pos.x, pos.y);
+      if (root.classList.contains("is-open")) {
+        const safe = clampOpenPos(pos.x, pos.y);
+        applyDockCoords(safe.x, safe.y);
+      } else {
+        applyDockCoords(pos.x, pos.y);
+      }
+    }
+    window.addEventListener("resize", onResize);
+
     return () => {
       clearTimeout(t);
+      fab.removeEventListener("pointerdown", onFabPointerDown);
+      fab.removeEventListener("pointermove", onFabPointerMove);
+      fab.removeEventListener("pointerup", endDrag);
+      fab.removeEventListener("pointercancel", endDrag);
       fab.removeEventListener("click", onFabClick);
       root.removeEventListener("keydown", onRootKeyDown);
       document.removeEventListener("pointerdown", onDocPointerDown);
+      window.removeEventListener("resize", onResize);
       itemCleanups.forEach((fn) => fn());
     };
   }, []);
@@ -141,7 +289,7 @@ export default function RadialAddFab({
   return (
     <>
       <div ref={scrimRef} className="u011-scrim" aria-hidden="true" />
-      <div className="u011-dock">
+      <div ref={dockRef} className="u011-dock">
         <div ref={rootRef} className="ux u011">
           <span className="u011-halo" aria-hidden="true" />
 

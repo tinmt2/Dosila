@@ -94,31 +94,16 @@ export default function RevenueView({
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
       {/* Header */}
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
-            Tổng quan &amp; Doanh thu
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Theo dõi tình hình bán hàng, tồn kho và lãi ròng của shop
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <a
-            href="/shop"
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
-          >
-            Trang khách
-          </a>
-          <motion.button
-            whileTap={{ scale: 0.97 }}
-            type="button"
-            onClick={onOpenExpense}
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50 cursor-pointer"
-          >
-            + Ghi chi phí
-          </motion.button>
-        </div>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+          Tổng quan &amp; Doanh thu
+        </h2>
+        <a
+          href="/shop"
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
+        >
+          Trang khách
+        </a>
       </div>
 
       {/* Animated Period Pills */}

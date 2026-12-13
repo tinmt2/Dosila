@@ -16,28 +16,15 @@ export default function BatchesView({
       transition={{ duration: 0.24 }}
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
-            Kiện hàng &amp; Nguồn hàng
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Theo dõi vốn nhập, giá vốn bình quân &amp; tiến độ hoàn vốn từng kiện
-          </p>
-        </div>
-        <motion.button
-          whileTap={{ scale: 0.97 }}
-          type="button"
-          onClick={onOpenNewBatch}
-          className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 hover:bg-blue-700 cursor-pointer"
-        >
-          + Nhập kiện mới
-        </motion.button>
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+          Kiện hàng &amp; Nguồn hàng
+        </h2>
       </div>
 
       {batches.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-500">
-          Chưa có kiện hàng nào. Bấm <strong>+ Nhập kiện mới</strong> để thêm lô hàng đầu tiên của shop.
+          Chưa có kiện hàng nào. Bấm nút <strong>+</strong> nổi → <strong>Nhập kiện</strong> để thêm lô hàng đầu tiên của shop.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
