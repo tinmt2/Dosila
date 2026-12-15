@@ -2,8 +2,9 @@
 const LS_GDRIVE_CLIENT_ID = "dosila_google_client_id_v1";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 
-// Bạn có thể điền sẵn Google OAuth Client ID vào đây sau khi tạo trên Google Cloud Console
-export const DEFAULT_GOOGLE_CLIENT_ID = "";
+// Google OAuth Client ID công khai cho trình duyệt (chỉ cho phép origin https://dosila.vercel.app)
+export const DEFAULT_GOOGLE_CLIENT_ID =
+  "1091828252689-leg7qktdvcmmh5sliipp2kuo8pcgs1a0.apps.googleusercontent.com";
 
 let accessToken = null;
 let tokenExpiresAt = 0;
