@@ -22,6 +22,7 @@ import {
   normalizeCustomerKey,
 } from "./lib/supabase";
 import { formatVnd, formatShortVnd } from "./lib/format";
+import { overwriteDriveFile, trashDriveFile } from "./lib/googleDrive";
 import RadialAddFab from "./components/RadialAddFab";
 import RevenueView from "./components/RevenueView";
 import OrdersView from "./components/OrdersView";
@@ -67,6 +68,9 @@ function AdminApp() {
   const [activeTab, setActiveTab] = useState("revenue");
   const [prevTab, setPrevTab] = useState("revenue");
   const [pendingFile, setPendingFile] = useState(null);
+  const [activeDriveFile, setActiveDriveFile] = useState(null); // { id, name } | null
+  const [driveUpdatedPreviews, setDriveUpdatedPreviews] = useState({});
+  const [driveDeletedIds, setDriveDeletedIds] = useState([]);
 
   const [batches, setBatches] = useState([]);
   const [products, setProducts] = useState([]);
@@ -131,8 +135,33 @@ function AdminApp() {
     if (!file) return;
     e.target.value = "";
     if (activeTab !== "editor") setPrevTab(activeTab);
+    setActiveDriveFile(null);
     setPendingFile(file);
     setActiveTab("editor");
+  }
+
+  async function handleUpdateDriveFile(driveFile, blob, mimeType) {
+    try {
+      await overwriteDriveFile(driveFile.id, blob, mimeType);
+      const previewUrl = URL.createObjectURL(blob);
+      setDriveUpdatedPreviews((prev) => ({ ...prev, [driveFile.id]: previewUrl }));
+      showToast(`Đã cập nhật "${driveFile.name}" lên Google Drive.`);
+    } catch (err) {
+      showToast(err?.message || "Lỗi cập nhật ảnh lên Google Drive.");
+    }
+  }
+
+  async function handleDeleteDriveFile(driveFile) {
+    try {
+      await trashDriveFile(driveFile.id);
+      setDriveDeletedIds((prev) => [...prev, driveFile.id]);
+      setActiveDriveFile(null);
+      setPendingFile(null);
+      setActiveTab("drive");
+      showToast(`Đã xóa "${driveFile.name}" trên Google Drive.`);
+    } catch (err) {
+      showToast(err?.message || "Lỗi xóa ảnh trên Google Drive.");
+    }
   }
 
   function triggerCamera() {
@@ -710,22 +739,28 @@ function AdminApp() {
         {activeTab === "editor" ? (
           <PhotoEditorView
             initialFile={pendingFile}
+            driveFile={activeDriveFile}
             batches={batches}
             onPickCamera={triggerCamera}
             onPickGallery={triggerGallery}
             onSaveToCloud={handleSaveToCloud}
+            onUpdateDriveFile={handleUpdateDriveFile}
+            onDeleteDriveFile={handleDeleteDriveFile}
             onBack={() => setActiveTab(prevTab || "revenue")}
             showToast={showToast}
           />
         ) : activeTab === "drive" ? (
           <DriveAlbumView
-            onEditFile={(file) => {
+            onEditFile={(file, driveMeta) => {
               setPrevTab("drive");
+              setActiveDriveFile(driveMeta || null);
               setPendingFile(file);
               setActiveTab("editor");
             }}
             onBack={() => setActiveTab(prevTab && prevTab !== "drive" ? prevTab : "inventory")}
             showToast={showToast}
+            updatedPreviews={driveUpdatedPreviews}
+            deletedIds={driveDeletedIds}
           />
         ) : !authReady ? (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">

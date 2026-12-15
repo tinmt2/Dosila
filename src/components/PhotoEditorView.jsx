@@ -42,10 +42,13 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 
 export default function PhotoEditorView({
   initialFile,
+  driveFile,
   batches,
   onPickCamera,
   onPickGallery,
   onSaveToCloud,
+  onUpdateDriveFile,
+  onDeleteDriveFile,
   onBack,
   showToast,
 }) {
@@ -57,6 +60,8 @@ export default function PhotoEditorView({
 
   const [hasImage, setHasImage] = useState(false);
   const [savingCloud, setSavingCloud] = useState(false);
+  const [updatingDrive, setUpdatingDrive] = useState(false);
+  const [deletingDrive, setDeletingDrive] = useState(false);
   const [mode, setMode] = useState("arrows");
   const [lengthCm, setLengthCm] = useState("70");
   const [widthCm, setWidthCm] = useState("54");
@@ -496,6 +501,29 @@ export default function PhotoEditorView({
     }
   }
 
+  async function handleDriveUpdate() {
+    if (!canvasRef.current || !hasImage || !driveFile || !onUpdateDriveFile) return;
+    setUpdatingDrive(true);
+    try {
+      const blob = await new Promise((res) => canvasRef.current.toBlob(res, format, 0.94));
+      if (!blob) throw new Error("Không xuất được ảnh từ canvas.");
+      await onUpdateDriveFile(driveFile, blob, format);
+    } finally {
+      setUpdatingDrive(false);
+    }
+  }
+
+  async function handleDriveDelete() {
+    if (!driveFile || !onDeleteDriveFile) return;
+    if (!window.confirm(`Chuyển ảnh "${driveFile.name}" vào thùng rác Google Drive?`)) return;
+    setDeletingDrive(true);
+    try {
+      await onDeleteDriveFile(driveFile);
+    } finally {
+      setDeletingDrive(false);
+    }
+  }
+
   function applyPriceSuffix(suffix) {
     const raw = price.replace(/(k|\.000đ|đ)$/i, "").trim();
     if (raw) setPrice(raw + suffix);
@@ -560,6 +588,27 @@ export default function PhotoEditorView({
           >
             Tải ảnh
           </button>
+          {driveFile && (
+            <>
+              <button
+                type="button"
+                disabled={deletingDrive}
+                onClick={handleDriveDelete}
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs md:text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40 cursor-pointer"
+              >
+                {deletingDrive ? "Đang xóa..." : "Xóa Drive"}
+              </button>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                disabled={!hasImage || updatingDrive}
+                onClick={handleDriveUpdate}
+                className="hidden md:inline-flex rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
+              >
+                {updatingDrive ? "Đang ghi Drive..." : "Cập nhật Drive"}
+              </motion.button>
+            </>
+          )}
           <motion.button
             whileTap={{ scale: 0.97 }}
             type="button"
@@ -851,15 +900,36 @@ export default function PhotoEditorView({
       {/* Mobile Sticky Action Bar when image is loaded */}
       {hasImage && (
         <div className="fixed left-0 right-0 bottom-[56px] z-40 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur-md md:hidden">
-          <button
-            type="button"
-            disabled={savingCloud}
-            onClick={handleCloudSave}
-            className="flex-[1.3] rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50"
-          >
-            {savingCloud ? "Đang lưu..." : "Lưu vào kho"}
-          </button>
-          {supportsFileShare && (
+          {driveFile ? (
+            <button
+              type="button"
+              disabled={updatingDrive}
+              onClick={handleDriveUpdate}
+              className="flex-[1.3] rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50"
+            >
+              {updatingDrive ? "Đang ghi..." : "Cập nhật Drive"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={savingCloud}
+              onClick={handleCloudSave}
+              className="flex-[1.3] rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50"
+            >
+              {savingCloud ? "Đang lưu..." : "Lưu vào kho"}
+            </button>
+          )}
+          {driveFile && (
+            <button
+              type="button"
+              disabled={savingCloud}
+              onClick={handleCloudSave}
+              className="flex-1 rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50"
+            >
+              {savingCloud ? "..." : "Lưu kho"}
+            </button>
+          )}
+          {!driveFile && supportsFileShare && (
             <button
               type="button"
               onClick={handleShare}
