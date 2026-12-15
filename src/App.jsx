@@ -29,6 +29,7 @@ import InventoryView from "./components/InventoryView";
 import BatchesView from "./components/BatchesView";
 import TikTokLiveView from "./components/TikTokLiveView";
 import PhotoEditorView from "./components/PhotoEditorView";
+import DriveAlbumView from "./components/DriveAlbumView";
 import PublicShopView from "./components/PublicShopView";
 import LoginScreen from "./components/LoginScreen";
 import {
@@ -631,6 +632,21 @@ function AdminApp() {
 
         {/* Footer Links */}
         <div className="flex flex-col gap-2 border-t border-slate-100 pt-3.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab !== "drive") setPrevTab(activeTab);
+              setActiveTab("drive");
+            }}
+            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+              activeTab === "drive"
+                ? "border-blue-200 bg-blue-50 text-blue-700"
+                : "border-slate-200/80 bg-slate-50 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span>Album Google Drive</span>
+            <span className="opacity-50">→</span>
+          </button>
           <a
             href="/shop"
             className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
@@ -676,7 +692,9 @@ function AdminApp() {
             <h1 className="text-[15px] font-extrabold tracking-tight text-slate-900 truncate">
               {activeTab === "editor"
                 ? "Chỉnh sửa ảnh"
-                : NAV_ITEMS.find((item) => item.id === activeTab)?.label || "Dosila"}
+                : activeTab === "drive"
+                  ? "Album Google Drive"
+                  : NAV_ITEMS.find((item) => item.id === activeTab)?.label || "Dosila"}
             </h1>
           </div>
 
@@ -697,6 +715,16 @@ function AdminApp() {
             onPickGallery={triggerGallery}
             onSaveToCloud={handleSaveToCloud}
             onBack={() => setActiveTab(prevTab || "revenue")}
+            showToast={showToast}
+          />
+        ) : activeTab === "drive" ? (
+          <DriveAlbumView
+            onEditFile={(file) => {
+              setPrevTab("drive");
+              setPendingFile(file);
+              setActiveTab("editor");
+            }}
+            onBack={() => setActiveTab(prevTab && prevTab !== "drive" ? prevTab : "inventory")}
             showToast={showToast}
           />
         ) : !authReady ? (
@@ -746,6 +774,10 @@ function AdminApp() {
             products={products}
             batches={batches}
             onSelectProduct={setSelectedProduct}
+            onOpenDrive={() => {
+              setPrevTab("inventory");
+              setActiveTab("drive");
+            }}
           />
         ) : activeTab === "live" ? null : (
           <BatchesView

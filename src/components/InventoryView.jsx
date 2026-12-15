@@ -21,6 +21,7 @@ export default function InventoryView({
   products,
   batches,
   onSelectProduct,
+  onOpenDrive,
 }) {
   const [status, setStatus] = useState("available");
   const [search, setSearch] = useState("");
@@ -65,7 +66,7 @@ export default function InventoryView({
       transition={{ duration: 0.24 }}
       className="mx-auto w-full max-w-[1180px] px-4 py-5 md:px-8 md:py-8 pb-24 md:pb-12"
     >
-      <div className="mb-4 md:mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-4 md:mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="hidden md:block text-2xl font-extrabold tracking-tight text-slate-900">
             Kho hàng
@@ -76,12 +77,21 @@ export default function InventoryView({
             {summary.oldCount > 0 ? ` • Tồn > 30 ngày: ${summary.oldCount}` : ""}
           </p>
         </div>
-        <a
-          href="/shop"
-          className="hidden md:inline-flex rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
-        >
-          Trang khách
-        </a>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenDrive}
+            className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs md:text-sm font-bold text-blue-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-blue-100 cursor-pointer"
+          >
+            Album Drive
+          </button>
+          <a
+            href="/shop"
+            className="hidden md:inline-flex rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50"
+          >
+            Trang khách
+          </a>
+        </div>
       </div>
 
       {/* Search & Batch Filter */}

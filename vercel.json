@@ -4,6 +4,6 @@
   "rewrites": [
     { "source": "/shop.html", "destination": "/index.html" },
     { "source": "/shop", "destination": "/index.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
