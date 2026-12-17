@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 @layer base {
   body {
@@ -7,6 +9,12 @@
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
   }
+}
+
+/* Fallback 100vh cho trình duyệt Android đời cũ chưa hỗ trợ dvh */
+.min-h-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .tabular-nums {
